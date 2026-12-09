@@ -20,7 +20,7 @@ import sys
 
 record = {
     "args": sys.argv[1:],
-    "api_env_present": [key for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+    "auth_env_present": [key for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
                         if key in os.environ],
     "effort": os.environ.get("CLAUDE_CODE_EFFORT_LEVEL"),
     "helper_model": os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL"),
@@ -31,7 +31,8 @@ record = {
 with Path(os.environ["FIXTURE_CAPTURE"]).open("a") as stream:
     stream.write(json.dumps(record) + "\n")
 if sys.argv[1:] == ["auth", "status"]:
-    print('{"authMethod":"claude.ai"}')
+    method = "api_key_helper" if os.environ["FIXTURE_CASE"] == "wrong-auth" else "claude.ai"
+    print(json.dumps({"loggedIn": True, "authMethod": method}))
     sys.exit(0)
 if not sys.argv[1:] or sys.argv[1] != "-p":
     sys.exit("Unexpected fake CLI invocation")
@@ -73,10 +74,10 @@ def run_case(root, fake, case, helpers=False):
     env.update({
         "CONSULT_CLAUDE_BIN": str(fake),
         "CONSULT_ROLE_FILE": str(HERE / "advisor-role.md"),
-        "CONSULT_TOKEN_FILE": str(workspace / "no-token-file"),
         "CONSULT_LOG_DIR": str(workspace / "logs"),
         "ANTHROPIC_API_KEY": "offline-sentinel-not-a-key",
         "ANTHROPIC_AUTH_TOKEN": "offline-sentinel-not-a-token",
+        "CLAUDE_CODE_OAUTH_TOKEN": "offline-sentinel-not-an-oauth-token",
         "CLAUDE_CODE_EFFORT_LEVEL": "low",
         "FIXTURE_CASE": case,
         "FIXTURE_CAPTURE": str(capture),
@@ -86,12 +87,20 @@ def run_case(root, fake, case, helpers=False):
         command.append("--subagents")
     result = subprocess.run(command, input="Offline fixture only.\n", text=True,
                             capture_output=True, cwd=workspace, env=env, timeout=25)
-    expected_exit = {"limit": 8, "missing-model": 7, "wrong-model": 7, "near-match-model": 7}.get(case, 0)
-    status = {0: "OK", 7: "MODEL_MISMATCH", 8: "LIMIT_REACHED"}[expected_exit]
+    expected_exit = {"limit": 8, "missing-model": 7, "wrong-model": 7, "near-match-model": 7,
+                     "wrong-auth": 4}.get(case, 0)
+    status = {0: "OK", 4: "SIGN_IN_NEEDED", 7: "MODEL_MISMATCH", 8: "LIMIT_REACHED"}[expected_exit]
     check(result.returncode == expected_exit, f"{case}: exit {result.returncode}, expected {expected_exit}")
     check(result.stderr.startswith(f"consult-claude: {status} "), f"{case}: wrong status")
     check((workspace / "logs" / "index.tsv").read_text().split("\t")[2] == status,
           f"{case}: index status differs")
+    calls = [json.loads(line) for line in capture.read_text().splitlines()]
+    check(calls[0]["args"] == ["auth", "status"], "Auth check missing")
+    check(all(not call["auth_env_present"] for call in calls), "Credential overrides reached fake CLI")
+    if case == "wrong-auth":
+        check(len(calls) == 1 and not result.stdout, "A different auth method triggered a model call")
+        print("PASS wrong-auth: a different auth method is rejected before inference")
+        return
     if case == "limit":
         check("Credit balance is too low" in result.stderr, "Vendor reason lost")
         check("Ask the human whether to continue without review or add credits." in result.stderr,
@@ -100,9 +109,7 @@ def run_case(root, fake, case, helpers=False):
     else:
         check(result.stdout.strip() == "ADVISOR_OK", f"{case}: answer not retained")
 
-    calls = [json.loads(line) for line in capture.read_text().splitlines()]
-    check(len(calls) == 2 and calls[0]["args"] == ["auth", "status"], "Unexpected CLI calls")
-    check(all(not call["api_env_present"] for call in calls), "API credentials reached fake CLI")
+    check(len(calls) == 2, "Unexpected CLI calls")
     call = calls[1]
     args = call["args"]
     check(args[0] == "-p", "Print mode missing")
@@ -112,9 +119,12 @@ def run_case(root, fake, case, helpers=False):
     check(option(args, "--permission-prompts") == "none", "Permission prompts enabled")
     check("--safe-mode" in args, "Safe mode missing")
     check(json.loads(option(args, "--settings")) == {"switchModelsOnFlag": False}, "Strict default changed")
-    denied = set(option(args, "--disallowedTools").split(","))
-    check(denied == {"Edit", "Write", "NotebookEdit", "Workflow"} | (set() if helpers else {"Agent"}),
-          "Read-only/helper deny flags changed")
+    tools = set(option(args, "--tools").split(","))
+    check(tools == {"Read", "Glob", "Grep"} | ({"Agent"} if helpers else set()),
+          "Read-only/helper tools changed")
+    check(option(args, "--disallowedTools") == "mcp__*" and "--strict-mcp-config" in args
+          and json.loads(option(args, "--mcp-config")) == {"mcpServers": {}} and "--no-chrome" in args,
+          "Connector isolation changed")
     check(not {"--bare", "--dangerously-skip-permissions", "--max-budget-usd", "--fallback-model"}.intersection(args),
           "Unexpected login, permission, spending, or model override")
     if helpers:
@@ -132,7 +142,7 @@ def main():
         fake = root / "fake-claude"
         fake.write_text(FAKE_CLAUDE)
         fake.chmod(0o755)
-        for case in ("correct-model", "missing-model", "wrong-model", "near-match-model", "limit"):
+        for case in ("correct-model", "missing-model", "wrong-model", "near-match-model", "limit", "wrong-auth"):
             run_case(root, fake, case)
         run_case(root, fake, "helpers", helpers=True)
     print("PASS all offline checks; no actual model requests or live billing tests")

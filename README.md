@@ -1,8 +1,8 @@
 # CodexTandem
 
-A practical guide to coordinating Codex CLI work across your own computers.
+A practical guide to coordinating coding agents across your own computers.
 
-One orchestrator owns the plan, interfaces, review, integration, and publication. Workers run independent `codex exec` sessions over SSH, implement bounded tasks in isolated checkouts, and return changes with the original execution evidence. This is an instructed operating method: SSH connects the machines, and the orchestrator coordinates them.
+One Codex orchestrator owns the plan, interfaces, review, integration, and publication. Workers run independent Codex or optional Claude Code sessions over SSH, implement bounded tasks in isolated checkouts, and return changes with the original execution evidence.
 
 An optional highly capable advisor, such as **Claude Fable 5.2**, adds a second opinion for requested plan reviews and problems that both a worker and the orchestrator cannot solve. The orchestrator remains in charge; the advisor reads evidence and recommends, then ordinary workers carry out the accepted work.
 
@@ -15,6 +15,7 @@ An optional highly capable advisor, such as **Claude Fable 5.2**, adds a second 
 3. [Dispatch, close, review, and integrate a task](docs/WORKFLOW.md).
 4. [View the diagrams and edit their Mermaid sources](docs/DIAGRAMS.md).
 5. Optional: [add a premium advisor for plan review and hard blockers](docs/ADVISOR.md).
+6. Optional: [add a Claude Opus 5.5 worker for coding and native macOS app checks](docs/CLAUDE-WORKER.md).
 
 ## Optional advisor, selective spending
 
@@ -40,9 +41,9 @@ A worker reports its blocker to the orchestrator; it does not call the advisor d
 
 ## What you need
 
-The orchestrator and workers need Git, SSH, the project toolchain, and a separately authenticated Codex CLI. Use ordinary worker accounts and dedicated SSH keys. A shared GPU, VM, service, or device is an explicitly assigned resource; its lifecycle stays under the orchestrator's control unless the task authorizes an owner.
+The orchestrator and workers need Git, SSH, the project toolchain, and the authenticated CLI for their assigned role. Use ordinary worker accounts and dedicated SSH keys. A shared GPU, macOS desktop, VM, service, or device is an explicitly assigned resource. The orchestrator assigns ownership for each use.
 
-This repository contains documentation, diagrams, and an [optional advisor reference wrapper](examples/advisor/). Adapt the examples to your environment; it does not install a worker manager or launch sessions automatically. The core workflow needs no advisor or Anthropic account. Start with one worker and a small real task, then add parallel lanes only when their ownership and dependencies are clear.
+This repository contains documentation, diagrams, an [advisor wrapper](examples/advisor/), and an [SSH worker runner](examples/claude-worker/). Adapt the examples to your environment and invoke them when assigning work. The core Codex workflow works with a Codex account alone. Start with one worker and a small real task, then add parallel sessions when their ownership and dependencies are clear.
 
 The command examples follow [official OpenAI documentation for non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode) and local CLI help checked on 2026-10-02. Check your installed version and available model identifiers before dispatch.
 

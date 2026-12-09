@@ -46,7 +46,7 @@
 <rect x="45" y="630" width="410" height="165" rx="16" fill="#e9f7f4" stroke="#208c80" stroke-width="1.6"/>
 <rect x="63" y="651" width="5" height="25" rx="2.5" fill="#208c80"/>
 <text x="80" y="672" fill="#172644" font-size="23" font-weight="650" text-anchor="start">Mac worker 1</text>
-<text x="69" y="708" fill="#586985" font-size="17" font-weight="400" text-anchor="start">1..N independent Codex CLI sessions</text>
+<text x="69" y="708" fill="#586985" font-size="17" font-weight="400" text-anchor="start">Codex or Claude Code sessions</text>
 <text x="69" y="736" fill="#586985" font-size="17" font-weight="400" text-anchor="start">Isolated checkouts + owned files</text>
 <text x="69" y="764" fill="#586985" font-size="17" font-weight="400" text-anchor="start">Implement + test; report blockers</text>
 <rect x="545" y="630" width="410" height="165" rx="16" fill="#e9f7f4" stroke="#208c80" stroke-width="1.6"/>

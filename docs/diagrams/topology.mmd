@@ -1,6 +1,6 @@
 flowchart TB
   O[Mac orchestrator<br/>Plan · contracts · dispatch<br/>Verify advice · own decisions<br/>Review · integrate · publish]
-  W1[Mac worker 1<br/>1..N independent Codex CLI sessions<br/>Isolated checkouts + owned files]
+  W1[Mac worker 1<br/>Codex or Claude Code sessions<br/>Isolated checkouts + owned files]
   W2[Mac worker 2<br/>1..N independent Codex CLI sessions<br/>Isolated checkouts + owned files]
   W3[Linux ARM worker 3<br/>1..N independent Codex CLI sessions<br/>Isolated checkouts + owned files]
   A[Optional expert advisor<br/>Example: Claude Fable 5.2<br/>Read-only critique or diagnosis<br/>No edits, dispatch, or integration]

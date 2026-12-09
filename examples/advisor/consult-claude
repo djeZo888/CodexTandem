@@ -37,6 +37,7 @@
 #                     tell the human to choose proceeding without review or adding credits
 
 set -u
+umask 077
 
 # Fixed by the owner. Change only by editing these lines.
 MODEL=claude-fable-5-2
@@ -52,7 +53,6 @@ CLAUDE_BIN=${CONSULT_CLAUDE_BIN:-$HOME/.local/bin/claude}
 TIMEOUT=${CONSULT_TIMEOUT_SEC:-2700}
 GRACE=${CONSULT_GRACE_SEC:-15}
 ROLE_FILE=${CONSULT_ROLE_FILE:-$HOME/.config/consult-claude/advisor-role.md}
-TOKEN_FILE=${CONSULT_TOKEN_FILE:-$HOME/.config/consult-claude/oauth-token}
 LOG_DIR=${CONSULT_LOG_DIR:-.consult}
 SAFE_MODE=${CONSULT_SAFE_MODE:-1}
 ALLOWED_TOOLS=${CONSULT_ALLOWED_TOOLS:-}
@@ -104,13 +104,7 @@ fail_as() {  # $1 = LIMIT | LOGIN | REFUSED | "", $2 = reason, $3 = where to loo
   case $1 in
     LIMIT)   die 8 "LIMIT_REACHED ${2:-usage limit or credits used up}; advisory unavailable. Ask the human whether to continue without review or add credits. Details: $3" ;;
     LOGIN)   die 4 "SIGN_IN_NEEDED ${2:-authentication failed}. Details: $3" ;;
-    REFUSED)
-      if [ "$STRICT_MODEL" = 1 ]; then
-        hint="Do not resend it unchanged; one retry with --strict-model 0 is allowed."
-      else
-        hint="Do not resend it."
-      fi
-      die 6 "FAILED the model declined this request: ${2:-no reason given}. $hint Details: $3" ;;
+    REFUSED)  die 6 "FAILED the model declined this request: ${2:-no reason given}. Details: $3" ;;
   esac
 }
 
@@ -146,9 +140,9 @@ fi
 command -v jq >/dev/null 2>&1 || die 3 "SETUP jq not found"
 [ -r "$ROLE_FILE" ] || die 3 "SETUP role file missing: $ROLE_FILE"
 
-# Bill the signed-in Claude plan, not an API key that happens to be in the environment.
+# By default, use the login stored by the native Claude CLI.
 if [ "${CONSULT_KEEP_API_ENV:-0}" != 1 ]; then
-  unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
+  unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN
 fi
 # Pin the effort level for the session and for any helper agents. This variable outranks
 # every other way of setting effort, so nothing in the caller's environment can change it.
@@ -162,16 +156,11 @@ if [ "$SUBAGENTS" = 1 ]; then
   CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=$SUBAGENT_MAX
   export CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_SUBAGENT_MODEL_FORCE \
     CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS
-  DENY="Edit,Write,NotebookEdit,Workflow"
+  TOOLS="Read,Glob,Grep,Agent"
   sub=on
 else
-  DENY="Edit,Write,NotebookEdit,Agent,Workflow"
+  TOOLS="Read,Glob,Grep"
   sub=off
-fi
-# Optional fallback login: a human-managed long-lived token kept in a private file.
-if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && [ -r "$TOKEN_FILE" ]; then
-  CLAUDE_CODE_OAUTH_TOKEN=$(cat "$TOKEN_FILE")
-  export CLAUDE_CODE_OAUTH_TOKEN
 fi
 
 mkdir -p "$LOG_DIR" || die 3 "SETUP cannot create log dir: $LOG_DIR"
@@ -187,11 +176,17 @@ answer=$base.answer.md
 cat > "$brief"
 [ -s "$brief" ] || die 2 "USAGE empty brief on stdin"
 
-"$CLAUDE_BIN" auth status >/dev/null 2>&1 || die 4 "SIGN_IN_NEEDED 'claude auth status' failed in this process. If it succeeds in the user's own Terminal, the cause is this process's sandbox (Keychain or network), not the login."
+auth=$("$CLAUDE_BIN" auth status 2>/dev/null) ||
+  die 4 "SIGN_IN_NEEDED 'claude auth status' failed in this process. Verify login and Keychain access in this execution context."
+if [ "${CONSULT_KEEP_API_ENV:-0}" != 1 ]; then
+  printf '%s\n' "$auth" | jq -e '.authMethod == "claude.ai"' >/dev/null 2>&1 ||
+    die 4 "SIGN_IN_NEEDED a Claude subscription login is required. Run 'claude auth login --claudeai' in Terminal."
+fi
 
 set -- -p --model "$MODEL" --effort "$EFFORT" \
   --permission-mode dontAsk --permission-prompts none \
-  --disallowedTools "$DENY" \
+  --tools "$TOOLS" --disallowedTools 'mcp__*' \
+  --strict-mcp-config --mcp-config '{"mcpServers":{}}' --no-chrome \
   --append-system-prompt "$(cat "$ROLE_FILE")"
 [ "$STRICT_MODEL" = 1 ] && set -- "$@" --settings '{"switchModelsOnFlag":false}'
 [ "$SAFE_MODE" = 1 ] && set -- "$@" --safe-mode

@@ -10,8 +10,8 @@ Use this checklist to qualify each host once, then recheck the facts that can dr
 | Connection | Local ordinary user | Verified SSH alias and ordinary user |
 | Platform | OS and architecture | OS and architecture; native toolchain support |
 | Workspace | Integration checkout | Isolated checkout or worktree for each task |
-| Tools | Git, SSH, project tools, Codex CLI | Same tools needed by assigned work |
-| Authentication | Codex auth; GitHub root access | Codex auth; limited GitHub worker access if needed |
+| Tools | Git, SSH, project tools, Codex CLI | Git, SSH, the project toolchain, and the CLI for the assigned role |
+| Authentication | Codex auth and GitHub root access | Codex or Claude Code sign-in, plus limited GitHub access if needed |
 | Capacity | Review and integration budget | CPU, memory, storage, concurrent session limit |
 
 For an ARM Linux worker, confirm the project dependencies support its architecture before assigning native builds. An x86 or GPU test target can remain a separate, explicitly controlled integration target.
@@ -61,6 +61,10 @@ If the exact selection is unavailable, report that constraint and leave the task
 The orchestrator can also call a separately authenticated, highly capable advisor such as Claude Fable 5.2. Install its client and user-level wrapper on the orchestrator machine once, then invoke it from individual project checkouts. The model runs at the provider; installing the CLI does not install model weights locally. Workers need neither the advisor login nor its account credentials.
 
 This upgrade is optional. Enable it for an explicit user-requested plan review, or when a worker and the orchestrator both cannot solve a problem after examining the evidence. The orchestrator keeps every decision and implementation assignment. Follow [Advisor setup and validation](ADVISOR.md) for the reference files, human login, account spending controls, read-only limitations, and live acceptance checks.
+
+### Optional Claude Opus worker
+
+Install Claude Code under the worker's ordinary account and have the account owner sign in directly on that host. Codex and Claude can share the Mac with separate task checkouts and explicit ownership of any shared toolchain, device, or desktop. Follow [Claude worker setup](CLAUDE-WORKER.md) to qualify SSH coding and interactive native app use separately.
 
 ## 5. Isolate the task workspace
 

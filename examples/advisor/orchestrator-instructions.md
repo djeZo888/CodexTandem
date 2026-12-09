@@ -18,12 +18,10 @@ that fact without claiming a review occurred.
 Before consulting
 - Confirm the user has authenticated the Claude CLI and chosen the account's
   spending limits. Never handle their password, login code, or OAuth token.
-- Keep safe mode enabled. Inspect applicable Claude permission settings before
-  first use in a checkout: safe mode retains permission rules, and a saved Bash
-  allow rule can permit writes. Do not use the advisor in that checkout until
-  read-only operation is established. Do not alter unrelated permissions.
-- Do not claim an OS-enforced sandbox or a checkout-only read boundary. The
-  advisor's accessible evidence is sent to Anthropic.
+- Keep safe mode and the read-only tool set enabled. Check effective settings
+  and tool behavior when the CLI or policy changes, including for helpers.
+- Stage approved document copies in a private review directory for narrowly
+  scoped reviews. Evidence the advisor reads may be sent to Anthropic.
 - Exclude `.consult/` using the path returned by `git rev-parse --git-path info/exclude`
   (also works in linked worktrees). Never commit it or put secrets, tokens,
   credentials, or private keys in briefs or evidence.
