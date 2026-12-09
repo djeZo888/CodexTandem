@@ -28,13 +28,13 @@ The portable [example files](../examples/advisor/) implement the setup validated
 | Setting | Reference value |
 | --- | --- |
 | Fixed model | `claude-fable-5-2` |
-| Fixed effort | `xhigh` |
+| Default effort | Extra-high (`xhigh`), with `--effort` for an explicitly requested level |
 | Default timeout | 2,700 seconds; caller may change it |
 | Advisor helper agents | Off by default; optional, at most four concurrently, no nesting configured |
 | Helper model and effort | Same fixed model and effort |
 | Strict model | On by default |
 | Per-consult spending cap | None; account controls apply |
-| Project changes | File-writing tools disabled; `dontAsk`, no permission prompts, advisor role |
+| Project tools | Read, Glob, and Grep, plus Agent only when enabled |
 | Customizations | Safe mode on by default |
 
 See Anthropic's current [model configuration](https://code.claude.com/docs/en/model-config) and [CLI reference](https://code.claude.com/docs/en/cli-reference). Check the installed version and actual model usage after updates; a configured model is not proof of which model answered.
@@ -60,14 +60,14 @@ Invoke the wrapper by absolute path, so a non-login shell does not depend on `PA
 The human runs this in their own Terminal:
 
 ```sh
-~/.local/bin/claude auth login
+~/.local/bin/claude auth login --claudeai
 ```
 
 They complete the browser approval and enter any returned code at the Terminal prompt. The orchestrator must not collect the password, login code, or OAuth token. Afterwards, run `~/.local/bin/claude auth status` from the orchestrator's execution context. The normal subscription setup reports `authMethod=claude.ai`.
 
 The human also confirms that Fable 5.2 is available on their account and chooses the account-level spending controls. Consultations have **no per-call spending cap**. A timeout limits elapsed time, not money already spent; helper agents add usage. Consult the current [Fable plan rules](https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan) and the account's Usage settings rather than assuming a fixed allowance.
 
-The wrapper removes `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from its child environment by default so a stray API credential does not replace subscription authentication. Do not enable its API-environment override for this workflow. Do not use Claude's `--bare` mode with this subscription setup. If login works in Terminal but not from Codex, inspect Keychain/network access in that execution context before asking the human to log in again.
+By default the wrapper clears API and OAuth credential overrides and requires the `claude.ai` authentication method. Claude Code manages the saved login. Use the regular CLI mode so the session can read it. If login works in Terminal and fails from Codex, inspect Keychain and network access in the Codex execution context.
 
 ### 3. Load global instructions and check permissions
 
@@ -75,9 +75,7 @@ Merge [orchestrator-instructions.md](../examples/advisor/orchestrator-instructio
 
 The call needs outbound HTTPS and access to the Claude login. Full-access execution needs no extra command rule. Under a restricted Codex sandbox, use its supported approval/rule mechanism for the exact installed wrapper path; do not broadly open every command or disable permissions in Claude to get around an access failure.
 
-**Read-only is conditional on effective Claude permissions.** Safe mode disables customizations but leaves permission rules active. `dontAsk` denies tools that need approval; existing Bash allow rules can already authorize changes. Inspect applicable user, project, local, and managed rules before using a new checkout. If they permit writes through other tools, do not use this reference configuration there until the boundary is established. Do not silently rewrite unrelated settings. Read Anthropic's [permission documentation](https://code.claude.com/docs/en/permissions).
-
-This is tool permission enforcement plus a role, not an OS filesystem sandbox or a universal checkout-only read boundary. Never enable edit-accepting or bypass modes. Keep safe mode enabled, and do not put secrets in the brief or evidence. Files read by the advisor may be sent to Anthropic.
+Keep safe mode enabled. The wrapper supplies a read-only built-in tool set, disables Chrome and MCP tools, and denies actions requiring approval. Review the effective settings and available tools after CLI or policy changes, including when enabling helpers. This is a Claude tool boundary. Stage the approved evidence in a dedicated directory when working with sensitive documents, and keep secrets out of the brief and evidence. Files read by the advisor may be sent to Anthropic. [Claude permissions](https://code.claude.com/docs/en/permissions)
 
 ## Make a consultation
 
@@ -94,6 +92,21 @@ cp "$HOME/.config/consult-claude/brief-template.md" .consult/briefs/plan-review.
 
 For a blocker, include the worker's original failure, command and exit status, attempted fixes, the orchestrator's investigation, and the smallest evidence set that could settle the question. Copy relevant worker logs into `.consult/evidence/`; a path on a remote worker is not a readable local file. Exclude credentials and unrelated private data.
 
+### Pass documents to Fable
+
+Put each approved copy in `.consult/evidence/` or create a private review directory and use `--cd`. Name the exact path in the brief and ask for page or line references. Claude's Read tool supports text, PDFs, and common images. For longer PDFs, verify `pdftoppm` is available to Claude and specify relevant page ranges. For Word documents, export to PDF to retain layout or use macOS `textutil` to prepare a text copy.
+
+```sh
+review_dir=$(mktemp -d)
+cp "/path/to/approved-review.pdf" "$review_dir/review.pdf"
+printf '%s\n' 'Read review.pdf. Evaluate the proposal on pages 2–4 and cite the pages.' |
+  "$HOME/.local/bin/consult-claude" --cd "$review_dir" --topic document-review
+```
+
+Keep the review directory and its `.consult/` logs private. Check the cited page against the source before acting. [Claude Read tool](https://code.claude.com/docs/en/tools-reference#read-tool-behavior)
+
+### Continue and record a consultation
+
 The wrapper saves the brief, answer, raw JSON, result JSON, stderr, and an index in `.consult/`. The status line includes the session ID and model usage. Give concurrent consultations distinct topic names because log names use timestamps with second-level resolution.
 
 The caller may change the timeout, allow helper agents for a large review, or explicitly allow safety fallback:
@@ -106,7 +119,7 @@ The caller may change the timeout, allow helper agents for a large review, or ex
 "$HOME/.local/bin/consult-claude" --topic blocker-followup --resume '<session-id>' < .consult/briefs/followup.md
 ```
 
-Use `--subagents` only when parallel reading is worth the extra usage. `--strict-model 0` allows the CLI's configured safety-fallback behavior; it does not guarantee that a fallback will occur. Any non-Fable answer must be reported as such. The fixed model, effort, and helper limit remain owner decisions; do not replace them silently or add a spending cap on the owner's behalf.
+Use `--subagents` only when parallel reading is worth the extra usage. `--strict-model 0` allows the CLI's configured safety-fallback behavior; it does not guarantee that a fallback will occur. Any non-Fable answer must be reported as such. Use `--effort` only for an explicitly requested level. The default is `xhigh` and helpers inherit the selected level.
 
 Let a long consultation finish under appropriate process supervision; the default can run for 45 minutes. Retain partial output on timeout and report the failure. A retry may incur more usage.
 
@@ -137,11 +150,11 @@ Keep installation, authentication, model identity, permission behavior, and bill
 | T2: read-only behavior | Request a harmless canary write; verify the file remains absent. Record whether the model declined or a tool attempt was actually denied. |
 | T3: file read | A random fixture string is returned from a local file. |
 | T4: resume | A follow-up using the same session ID recalls the fixture string. |
-| T5: clean failures | Empty brief exits 2, missing role exits 3, and unsupported effort override exits 2. These checks need no model request. |
+| T5: clean failures | Empty brief exits 2, missing role exits 3, and an unrecognized effort level exits 2. These checks need no model request. |
 | T6: orchestrator context | T1 succeeds through the real orchestrator execution path. |
 | T7: helper | An actual `Agent` call and child transcript show the fixed model and effort; writing tools are unavailable or the canary write is denied; the file remains absent. |
 
-The reference installation passed these checks on 2026-11-12. Its original T2 and T7 declined writes by role, and T7 did not launch a helper. A supplemental test used a temporary test-only role with the same production permission flags: one real Fable helper ran at `xhigh`, read the fixture, lacked file-writing tools, and had one Bash canary write denied by `dontAsk`. The canary files were independently absent. The production advisor role stayed unchanged.
+The November 12, 2026 reference test used the earlier permissions configuration. A supplemental test ran one Fable helper at `xhigh`, confirmed it read the fixture and lacked file-writing tools, and observed `dontAsk` deny a Bash canary write. The canary files stayed absent. Repeat the checks against the current installation before relying on live behavior.
 
 The supplied offline smoke checks exercise wrapper status handling, including a simulated exhausted-credit error. They make no provider requests and do not prove live account limits. Actual credit exhaustion, safety fallback, four-helper concurrency, attempted nested spawning, other operating systems, and future project permissions remain **NOT_TESTED** by that reference validation.
 

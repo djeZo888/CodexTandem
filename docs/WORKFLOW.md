@@ -12,7 +12,11 @@ If the user explicitly requests a plan review by the optional advisor, send the 
 
 Choose capable, lower-cost models for routine work within the user's model selections. Keep a premium advisor available for difficult reasoning instead of assigning it every implementation task. The aim is to reduce total retries and rework, not merely the price of one request; measure project cost and acceptance outcomes before claiming savings.
 
+When the user explicitly requests [limited Fable orchestration](FABLE-ORCHESTRATION.md), fix the authorized scope and worker slot before asking Fable to write the Opus brief. That workflow returns Fable's assessment and the original worker evidence to Codex for acceptance.
+
 Independent tasks may run in parallel across physical machines. Multiple sessions on one machine require isolated workspaces and disjoint files and resources. Do not count an idle session waiting on a dependency as productive capacity.
+
+Record which CLI and model owns the task as well as which physical host runs it. A Codex session and an Opus session on the same Mac each get a separate checkout. Assign the macOS desktop to one active session for GUI checks.
 
 Use a compact ledger:
 
@@ -66,6 +70,8 @@ task_native_exit=$?
 ```
 
 `codex exec` supports stdin prompts, JSONL output, and a final-message file; see [official OpenAI non-interactive documentation](https://learn.chatgpt.com/docs/non-interactive-mode). Recheck `codex exec --help` on each host because flags and supported configuration can change.
+
+For Claude Opus 5.5, use the [Claude worker runner](CLAUDE-WORKER.md#dispatch-an-ssh-coding-task) to send the same brief over SSH and preserve Claude's original output and model evidence. Route native GUI checks through a separately owned [interactive desktop session](CLAUDE-WORKER.md#delegate-a-native-macos-app-check).
 
 Preserve the original output streams. If you use a wrapper, record its own status separately and have it preserve the native CLI status. If SSH or another outer launcher is involved, capture that original status too. A connection failure can hide the remote result; it must not become a fabricated success code. Avoid pipelines that discard the native exit status.
 

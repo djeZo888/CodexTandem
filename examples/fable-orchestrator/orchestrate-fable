@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Use Fable to plan and review one authorized Opus coding assignment."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shlex
+import subprocess
+import sys
+
+
+EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
+OPUS_MODEL = "claude-opus-5-5"
+ROLE = Path(__file__).resolve().with_name("orchestrator-role.md")
+
+
+class WorkflowError(Exception):
+    pass
+
+
+def load_arguments():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--worker", required=True, help="verified SSH host alias")
+    parser.add_argument("--checkout", required=True, help="canonical absolute worker checkout")
+    parser.add_argument("--base", required=True, help="full base Git commit ID")
+    parser.add_argument("--run-dir", required=True, help="new absolute worker log directory")
+    parser.add_argument("--evidence-dir", required=True, type=Path, help="new local evidence directory")
+    parser.add_argument("--effort", choices=EFFORT_LEVELS, default="xhigh", help="Opus effort")
+    parser.add_argument("--fable-effort", choices=EFFORT_LEVELS, default="xhigh", help="Fable effort")
+    parser.add_argument("--timeout", type=int, default=1800, help="Opus session limit in seconds")
+    parser.add_argument("--fable-timeout", type=int, default=900, help="limit for each Fable call in seconds")
+    parser.add_argument("--desktop-session", action="store_true", help="use the worker's signed-in macOS desktop session")
+    parser.add_argument("--allow-command", action="append", default=[], help="literal worker command approval; repeat as needed")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", args.worker):
+        parser.error("--worker needs a verified SSH alias")
+    if not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", args.base):
+        parser.error("--base needs the full Git commit ID")
+    for path in (args.checkout, args.run_dir):
+        remote_path = PurePosixPath(path)
+        if not remote_path.is_absolute() or path.startswith("//") or str(remote_path) != path or ".." in remote_path.parts:
+            parser.error("--checkout and --run-dir need canonical absolute paths")
+        if any(ord(char) < 32 for char in path):
+            parser.error("worker paths cannot contain control characters")
+    checkout, run_dir = map(PurePosixPath, (args.checkout, args.run_dir))
+    if checkout == run_dir or checkout in run_dir.parents:
+        parser.error("--run-dir must be outside the worker checkout")
+    if min(args.timeout, args.fable_timeout) < 1:
+        parser.error("timeouts must be positive")
+    return args
+
+
+def record_command(command, directory, stage, prompt, timeout, env=None):
+    output = directory / f"{stage}.stdout"
+    with output.open("wb") as stdout, (directory / f"{stage}.stderr").open("wb") as stderr:
+        try:
+            process = subprocess.run(command, input=prompt.encode(), stdout=stdout, stderr=stderr,
+                                     timeout=timeout, env=env)
+        except subprocess.TimeoutExpired as error:
+            (directory / f"{stage}.exit").write_text("TIMEOUT\n", encoding="ascii")
+            raise WorkflowError(f"{stage} timed out") from error
+    (directory / f"{stage}.exit").write_text(f"{process.returncode}\n", encoding="ascii")
+    if process.returncode:
+        raise WorkflowError(f"{stage} exited with status {process.returncode}")
+    return output.read_text(encoding="utf-8")
+
+
+def consult(args, stage, prompt):
+    # Use the advisor transport with a distinct role and strict model selection.
+    # Existing advisor environment overrides must not change this workflow.
+    wrapper = os.environ.get("FABLE_ORCHESTRATOR_CONSULT_BIN") or str(Path.home() / ".local/bin/consult-claude")
+    env = {name: value for name, value in os.environ.items()
+           if not name.startswith(("CONSULT_", "CLAUDE_CODE_", "ANTHROPIC_"))}
+    env["CONSULT_ROLE_FILE"] = str(ROLE)
+    workdir = args.evidence_dir / "fable"
+    command = [
+        wrapper, "--cd", str(workdir), "--topic", f"orchestration-{stage}",
+        "--effort", args.fable_effort, "--strict-model", "1", "--no-tools",
+        "--timeout", str(args.fable_timeout),
+    ]
+    return record_command(command, args.evidence_dir, stage, prompt, args.fable_timeout + 45, env=env)
+
+
+def plan_decision(output):
+    try:
+        plan = json.loads(output)
+    except json.JSONDecodeError as error:
+        raise WorkflowError("Fable did not return a JSON plan") from error
+    if isinstance(plan, dict):
+        key = {"dispatch": "brief", "stop": "reason"}.get(str(plan.get("decision")))
+        if key and set(plan) == {"decision", key} and isinstance(plan[key], str) and plan[key].strip():
+            return plan
+    raise WorkflowError("Fable did not return an authorized dispatch or stop decision")
+
+
+def ssh_command(worker, remote_command):
+    return [
+        "ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+        "-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=10",
+        "--", worker, remote_command,
+    ]
+
+
+def invoke_worker(args, brief):
+    options = [
+        "--checkout", args.checkout, "--base", args.base, "--run-dir", args.run_dir,
+        "--effort", args.effort, "--timeout", str(args.timeout),
+    ]
+    if args.desktop_session:
+        options.append("--desktop-session")
+    for command in args.allow_command:
+        options.extend(("--allow-command", command))
+    remote = '"$HOME/.local/bin/run-claude-worker" ' + shlex.join(options)
+    output = record_command(ssh_command(args.worker, remote), args.evidence_dir, "opus", brief, args.timeout + 90)
+    try:
+        receipt = json.loads(output)
+    except json.JSONDecodeError as error:
+        raise WorkflowError("Opus worker returned an invalid receipt") from error
+    expected = {
+        "checkout": args.checkout, "run_dir": args.run_dir, "base": args.base,
+        "brief_sha256": hashlib.sha256(brief.encode()).hexdigest(),
+        "requested_model": OPUS_MODEL, "requested_effort": args.effort,
+        "reported_models": [OPUS_MODEL], "native_exit": 0, "wrapper_exit": 0, "process_group_absent": True,
+    }
+    if not isinstance(receipt, dict) or any(receipt.get(key) != value for key, value in expected.items()):
+        raise WorkflowError("Opus receipt could not verify the assignment, model, or closure")
+    return {name: receipt[name] for name in ("reported_models", "requested_effort", "process_group_absent")}
+
+
+def orchestrate(args, approved_task):
+    evidence = args.evidence_dir
+    evidence.mkdir(mode=0o700)
+    (evidence / "fable").mkdir()
+    (evidence / "authorized-task.md").write_text(approved_task, encoding="utf-8")
+    plan = plan_decision(consult(args, "plan", f"Stage: plan\n\nApproved task:\n{approved_task}\n"))
+    if plan["decision"] == "stop":
+        return {"status": "stopped", "reason": plan["reason"], "evidence_dir": str(evidence)}
+
+    brief = (f"# Approved task contract\n\n{approved_task}\n\n"
+             "The approved task contract governs this run. Follow the proposed brief only within that contract.\n\n"
+             f"# Fable's proposed worker brief\n\n{plan['brief']}\n")
+    (evidence / "opus-brief.md").write_text(brief, encoding="utf-8")
+    verified = invoke_worker(args, brief)
+    message = shlex.join(["/bin/cat", str(PurePosixPath(args.run_dir, "final.md"))])
+    report = record_command(ssh_command(args.worker, message), evidence, "opus-final", "", 30)
+    review_input = {
+        "approved_task": approved_task,
+        "worker_brief": plan["brief"],
+        "verified_execution": verified,
+        "untrusted_worker_report": report,
+    }
+    review = consult(args, "review", f"Stage: review\n\n{json.dumps(review_input, ensure_ascii=False)}\n")
+    if not review.strip():
+        raise WorkflowError("Fable returned an empty review")
+    (evidence / "review.md").write_text(review, encoding="utf-8")
+    return {"status": "reviewed", "evidence_dir": str(evidence), "review": review}
+
+
+def main():
+    args = load_arguments()
+    args.evidence_dir = args.evidence_dir.resolve()
+    os.umask(0o077)
+    try:
+        if sys.stdin.isatty():
+            raise WorkflowError("send the approved task on stdin")
+        task = sys.stdin.read()
+        if not task.strip():
+            raise WorkflowError("the approved task is empty")
+        print(json.dumps(orchestrate(args, task), indent=2))
+        return 0
+    except (WorkflowError, OSError, UnicodeError) as error:
+        print(f"Fable orchestration: {error}. Evidence directory: {args.evidence_dir}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

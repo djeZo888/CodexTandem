@@ -18,12 +18,10 @@ that fact without claiming a review occurred.
 Before consulting
 - Confirm the user has authenticated the Claude CLI and chosen the account's
   spending limits. Never handle their password, login code, or OAuth token.
-- Keep safe mode enabled. Inspect applicable Claude permission settings before
-  first use in a checkout: safe mode retains permission rules, and a saved Bash
-  allow rule can permit writes. Do not use the advisor in that checkout until
-  read-only operation is established. Do not alter unrelated permissions.
-- Do not claim an OS-enforced sandbox or a checkout-only read boundary. The
-  advisor's accessible evidence is sent to Anthropic.
+- Keep safe mode and the read-only tool set enabled. Check effective settings
+  and tool behavior when the CLI or policy changes, including for helpers.
+- Stage approved document copies in a private review directory for narrowly
+  scoped reviews. Evidence the advisor reads may be sent to Anthropic.
 - Exclude `.consult/` using the path returned by `git rev-parse --git-path info/exclude`
   (also works in linked worktrees). Never commit it or put secrets, tokens,
   credentials, or private keys in briefs or evidence.
@@ -39,9 +37,9 @@ How to consult
 3. Use `--resume <session-id>` only for the same review topic. Allow at most two
    rounds per topic; after that, decide and record the remaining uncertainty.
 
-The model `claude-fable-5-2`, effort `xhigh`, helper limit `4`, and absence of a
-per-consult spending cap are fixed choices. Do not change them or silently use
-another model. Account limits control spending; a timeout is not a spending cap.
+Use model `claude-fable-5-2` and default effort `xhigh`. Pass `--effort` only
+when the user explicitly requests a different level. Keep the helper limit at
+`4`. Account controls govern spending, including on timed-out consultations.
 The timeout defaults to 2,700 seconds and may be adjusted for the review.
 Helpers are off by default; `--subagents` permits reading helpers on the same
 model and effort and can increase usage. Strict model selection defaults to 1;

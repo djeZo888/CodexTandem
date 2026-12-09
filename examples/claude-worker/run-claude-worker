@@ -1,0 +1,397 @@
+#!/usr/bin/env python3
+"""Run one bounded Claude Code task in a dedicated local Git checkout."""
+
+import argparse
+from datetime import datetime, timezone
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import plistlib
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+
+MODEL = "claude-opus-5-5"
+ROLE = (
+    "Implement the brief's bounded task in this isolated Git checkout. "
+    "Follow its explicit ownership and resource limits. Leave changes for orchestrator review. "
+    "Run only shell commands expressly permitted by the brief. Report the commands, "
+    "actual outcomes, and remaining gaps."
+)
+
+
+class WorkerError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def load_arguments():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checkout", required=True, type=Path)
+    parser.add_argument("--base", required=True, help="full Git commit ID")
+    parser.add_argument("--run-dir", required=True, type=Path, help="new log directory outside the checkout")
+    parser.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], default="xhigh",
+                        help="Opus effort (default: xhigh)")
+    parser.add_argument("--timeout", type=int, default=1800, help="Claude session time limit in seconds")
+    parser.add_argument("--allow-command", action="append", default=[], help="exact Bash command; repeat as needed")
+    parser.add_argument("--desktop-session", action="store_true", help="use the signed-in macOS console account's launchd session")
+    args = parser.parse_args()
+    if not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", args.base):
+        parser.error("--base needs a full Git commit ID")
+    if args.timeout < 1:
+        parser.error("--timeout must be positive")
+    for command in args.allow_command:
+        if not command.strip() or re.search(r"[\n\r()*?\[\]$`;&|<>\\]", command):
+            parser.error("--allow-command needs one literal command without wildcards or shell operators")
+    return args
+
+
+def git(checkout, *args):
+    completed = subprocess.run(["git", "-C", str(checkout), *args], capture_output=True, text=True)
+    if completed.returncode:
+        raise WorkerError(3, completed.stderr.strip() or "Git checkout check failed")
+    return completed.stdout.strip()
+
+
+def cli_environment(effort):
+    # This personal workflow uses a login already saved by the native CLI on this host.
+    excluded = (
+        "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL",
+        "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_SIMPLE", "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+        "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_VERTEX",
+    )
+    env = os.environ.copy()
+    for name in excluded:
+        env.pop(name, None)
+    env["CLAUDE_CODE_EFFORT_LEVEL"] = effort
+    return env
+
+
+def cli_arguments(args):
+    allowed = ["Edit", *(f"Bash({command})" for command in args.allow_command)]
+    settings = {
+        "switchModelsOnFlag": False,
+        "permissions": {
+            "allow": allowed,
+            "blockReadsOutsideWorkingDirectories": True,
+            "blockWritesOutsideWorkingDirectories": True,
+        },
+    }
+    tools = "Read,Edit,Write,Glob,Grep"
+    if args.allow_command:
+        tools += ",Bash"
+        settings["sandbox"] = {
+            "enabled": True,
+            "failIfUnavailable": True,
+            "allowUnsandboxedCommands": False,
+            "autoAllowBashIfSandboxed": False,
+        }
+    return [
+        "-p", "--model", MODEL, "--effort", args.effort,
+        "--safe-mode", "--setting-sources", "", "--strict-mcp-config",
+        "--disallowedTools", "mcp__*", "--permission-mode", "dontAsk",
+        "--permission-prompts", "none", "--settings", json.dumps(settings),
+        "--tools", tools, "--append-system-prompt", ROLE,
+        "--no-session-persistence", "--verbose", "--output-format", "stream-json",
+    ]
+
+
+def group_exists(pid):
+    try:
+        os.killpg(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def stop_group(process):
+    for signum in (signal.SIGTERM, signal.SIGKILL):
+        if not group_exists(process.pid):
+            break
+        try:
+            os.killpg(process.pid, signum)
+        except ProcessLookupError:
+            break
+        except PermissionError:
+            process.send_signal(signum)
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            process.poll()
+            if not group_exists(process.pid):
+                break
+            time.sleep(0.1)
+
+
+def interrupted(signum, _frame):
+    raise WorkerError(128 + signum, f"interrupted by signal {signum}")
+
+
+def run_claude(command, args, checkout, run_dir, env, receipt):
+    with (run_dir / "brief.md").open("rb") as brief, \
+         (run_dir / "events.jsonl").open("wb") as events, \
+         (run_dir / "stderr.log").open("wb") as stderr:
+        process = subprocess.Popen(command, cwd=checkout, env=env, stdin=brief, stdout=events,
+                                   stderr=stderr, start_new_session=True)
+        receipt["process_group"] = process.pid
+        handlers = {signum: signal.signal(signum, interrupted)
+                    for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)}
+        try:
+            started = subprocess.run(["ps", "-o", "lstart=", "-p", str(process.pid)],
+                                     capture_output=True, text=True)
+            receipt["native_process_started"] = started.stdout.strip() or None
+            process.wait(timeout=args.timeout)
+        except subprocess.TimeoutExpired as error:
+            raise WorkerError(124, f"Claude timed out after {args.timeout}s") from error
+        finally:
+            for signum in handlers:
+                signal.signal(signum, signal.SIG_IGN)
+            try:
+                lingering = group_exists(process.pid)
+                if lingering:
+                    try:
+                        stop_group(process)
+                    except OSError as error:
+                        receipt["process_cleanup_error"] = str(error)
+                receipt["native_exit"] = process.poll()
+                receipt["process_group_absent"] = not group_exists(process.pid)
+            finally:
+                for signum, handler in handlers.items():
+                    signal.signal(signum, handler)
+    if lingering:
+        raise WorkerError(6, "Claude exited with processes still in its group; see receipt for cleanup outcome")
+
+
+def collect_result(run_dir, receipt):
+    result = None
+    with (run_dir / "events.jsonl").open(encoding="utf-8", errors="replace") as events:
+        for line in events:
+            try:
+                item = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(item, dict) and item.get("type") == "result":
+                result = item
+    if result is None:
+        raise WorkerError(6, "Claude returned no result event; inspect the original streams")
+    (run_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    if isinstance(result.get("result"), str):
+        (run_dir / "final.md").write_text(result["result"] + "\n", encoding="utf-8")
+    receipt["session_id"] = result.get("session_id")
+    usage = result.get("modelUsage")
+    receipt["reported_models"] = sorted(usage) if isinstance(usage, dict) else []
+    if receipt["native_exit"] != 0 or result.get("is_error") is not False or result.get("subtype") != "success":
+        raise WorkerError(6, "Claude failed; inspect the native exit, streams, and result")
+    if receipt["reported_models"] != [MODEL]:
+        raise WorkerError(7, "Claude did not report exclusive Opus 5.5 usage")
+
+
+def boot_identity():
+    if platform.system() == "Darwin":
+        output = subprocess.run(["/usr/sbin/sysctl", "-n", "kern.bootsessionuuid"], capture_output=True, text=True)
+        return output.stdout.strip() or None
+    try:
+        return Path("/proc/sys/kernel/random/boot_id").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+
+
+def execute(args, checkout, run_dir, brief):
+    local_cli = Path.home() / ".local/bin/claude"
+    cli = os.getenv("CLAUDE_WORKER_BIN") or (str(local_cli) if local_cli.is_file() else shutil.which("claude"))
+    if not cli:
+        raise WorkerError(3, "Claude Code is missing on this worker")
+    run_dir.mkdir(mode=0o700)
+    receipt = {
+        "host": socket.gethostname(), "boot_id": boot_identity(), "checkout": str(checkout),
+        "base": args.base, "brief_sha256": hashlib.sha256(brief).hexdigest(),
+        "requested_model": MODEL, "requested_effort": args.effort,
+        "native_exit": None, "process_group_absent": None, "run_dir": str(run_dir),
+    }
+    status = 6
+    try:
+        (run_dir / "brief.md").write_bytes(brief)
+        env = cli_environment(args.effort)
+        auth = subprocess.run([cli, "auth", "status"], cwd=checkout, env=env,
+                              capture_output=True, timeout=30)
+        receipt["auth_exit"] = auth.returncode
+        if auth.returncode:
+            raise WorkerError(4, "Claude login unavailable to this worker process; sign in using the native CLI")
+        try:
+            login = json.loads(auth.stdout)
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            raise WorkerError(4, "Claude did not report a verifiable native login") from error
+        if not isinstance(login, dict) or login.get("loggedIn") is not True or login.get("authMethod") != "claude.ai":
+            raise WorkerError(4, "the worker requires the account owner's native Claude subscription login")
+        run_claude([cli, *cli_arguments(args)], args, checkout, run_dir, env, receipt)
+        collect_result(run_dir, receipt)
+        status = 0
+    except WorkerError as error:
+        status = error.status
+        receipt["error"] = str(error)
+    except subprocess.TimeoutExpired:
+        status = 4
+        receipt["error"] = "Claude login check timed out"
+    except OSError as error:
+        receipt["error"] = str(error)
+    finally:
+        receipt["wrapper_exit"] = status
+        receipt["closure_observed_at"] = datetime.now(timezone.utc).isoformat()
+        serialized = json.dumps(receipt, indent=2) + "\n"
+        (run_dir / "receipt.json").write_text(serialized, encoding="utf-8")
+        sys.stdout.write(serialized)
+    return status
+
+
+def desktop_domain():
+    if platform.system() != "Darwin":
+        raise WorkerError(3, "--desktop-session requires macOS")
+    uid = os.getuid()
+    if not uid or Path("/dev/console").stat().st_uid != uid:
+        raise WorkerError(3, "the current account must be signed in to the macOS desktop")
+    return f"gui/{uid}"
+
+
+def launchctl(*args):
+    try:
+        return subprocess.run(["/bin/launchctl", *args], capture_output=True, timeout=10)
+    except subprocess.TimeoutExpired as error:
+        raise WorkerError(3, f"launchctl {args[0]} timed out") from error
+
+
+def run_desktop(args, checkout, run_dir, brief):
+    domain = desktop_domain()
+    label = f"net.codextandem.claude-worker.{uuid.uuid4()}"
+    target = f"{domain}/{label}"
+    handoff = Path(tempfile.mkdtemp(prefix=".claude-desktop-", dir=run_dir.parent))
+    exit_file = handoff / "exit"
+    stdout = handoff / "stdout"
+    stderr = handoff / "stderr"
+    plist = handoff / "job.plist"
+    command = [
+        sys.executable, str(Path(__file__).resolve()), "--checkout", str(checkout),
+        "--base", args.base, "--run-dir", str(run_dir), "--effort", args.effort,
+        "--timeout", str(args.timeout),
+    ]
+    for allowed in args.allow_command:
+        command.extend(("--allow-command", allowed))
+    # Forward arguments as distinct argv entries. Write the exit marker only after the worker exits.
+    launcher = (
+        'exit_file=$1; shift; "$@"; rc=$?; '
+        'printf "%s\\n" "$rc" > "$exit_file.tmp" && /bin/mv "$exit_file.tmp" "$exit_file"; exit "$rc"'
+    )
+    job = {
+        "Label": label,
+        "RunAtLoad": True,
+        "ExitTimeOut": 10,
+        "ProgramArguments": ["/bin/sh", "-c", launcher, label, str(exit_file), *command],
+        "EnvironmentVariables": {"PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"},
+        "StandardInPath": str(handoff / "brief.md"),
+        "StandardOutPath": str(stdout),
+        "StandardErrorPath": str(stderr),
+    }
+
+    bootstrap_attempted = False
+    handlers = {signum: signal.signal(signum, interrupted)
+                for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)}
+    cleaned = False
+    retain_handoff = False
+    try:
+        (handoff / "brief.md").write_bytes(brief)
+        plist.write_bytes(plistlib.dumps(job))
+        bootstrap_attempted = True
+        started = launchctl("bootstrap", domain, str(plist))
+        if started.returncode:
+            detail = started.stderr.decode(errors="replace").strip()
+            raise WorkerError(3, f"could not start desktop worker: {detail}")
+        deadline = time.monotonic() + args.timeout + 45
+        next_check = time.monotonic() + 2
+        while not exit_file.exists():
+            now = time.monotonic()
+            if now >= deadline:
+                raise WorkerError(124, "desktop worker did not report its exit before the deadline")
+            if now >= next_check:
+                if launchctl("print", target).returncode and not exit_file.exists():
+                    raise WorkerError(6, "desktop worker disappeared before reporting its exit")
+                next_check = now + 5
+            time.sleep(0.2)
+        return int(exit_file.read_text(encoding="ascii").strip())
+    except WorkerError as error:
+        if error.status >= 128 or error.status in (6, 124):
+            retain_handoff = True
+            raise WorkerError(error.status, f"{error}; desktop handoff retained at {handoff}") from error
+        raise
+    finally:
+        for signum in handlers:
+            signal.signal(signum, signal.SIG_IGN)
+        try:
+            if bootstrap_attempted:
+                try:
+                    launchctl("bootout", target)
+                    if launchctl("print", target).returncode == 0:
+                        raise WorkerError(6, "service is still registered")
+                except (OSError, WorkerError) as error:
+                    raise WorkerError(6, f"could not confirm cleanup of {target}: {error}; "
+                                         f"desktop handoff retained at {handoff}") from error
+            cleaned = True
+        finally:
+            for path, stream in ((stdout, sys.stdout), (stderr, sys.stderr)):
+                if path.exists():
+                    with path.open("rb") as log:
+                        shutil.copyfileobj(log, stream.buffer)
+            if cleaned and not retain_handoff:
+                shutil.rmtree(handoff)
+            for signum, handler in handlers.items():
+                signal.signal(signum, handler)
+
+
+def main():
+    args = load_arguments()
+    try:
+        os.umask(0o077)
+        checkout = args.checkout.resolve(strict=True)
+        run_dir = args.run_dir.resolve()
+        if checkout == run_dir or checkout in run_dir.parents:
+            raise WorkerError(3, "put the run directory outside the task checkout")
+        if sys.stdin.isatty():
+            raise WorkerError(2, "send a brief on stdin")
+        brief = sys.stdin.buffer.read()
+        if not brief.strip():
+            raise WorkerError(2, "send a nonempty brief on stdin")
+        if args.desktop_session:
+            return run_desktop(args, checkout, run_dir, brief)
+        if Path(git(checkout, "rev-parse", "--show-toplevel")).resolve() != checkout:
+            raise WorkerError(3, "--checkout must be the root of the isolated Git checkout")
+        lock_path = checkout / git(checkout, "rev-parse", "--git-path", "codextandem-claude-worker.lock")
+        with lock_path.open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as error:
+                raise WorkerError(3, "a Claude worker already holds this checkout") from error
+            if git(checkout, "rev-parse", "HEAD") != args.base:
+                raise WorkerError(3, "checkout HEAD differs from --base")
+            if git(checkout, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"):
+                raise WorkerError(3, "task checkout is not clean")
+            return execute(args, checkout, run_dir, brief)
+    except WorkerError as error:
+        print(f"Claude worker: {error}", file=sys.stderr)
+        return error.status
+    except OSError as error:
+        print(f"Claude worker: {error}", file=sys.stderr)
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())

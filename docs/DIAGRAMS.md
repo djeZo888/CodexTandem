@@ -1,16 +1,18 @@
 # Diagrams
 
-The SVGs are readable previews for Markdown and sharing. The matching Mermaid files are editable source. They describe this operating method rather than an automatically provisioned cluster. Amber boxes and dashed arrows show the optional expert advisor; the blue orchestrator and green worker path remains usable without it.
+The SVGs are readable previews for Markdown and sharing. The matching Mermaid files are editable source. Amber boxes and dashed arrows show the optional Fable roles. Blue tracks Codex planning and dispatch. Green shows the coding workers.
 
 ## Host topology
 
-![One orchestrator coordinates workers over SSH and may request read-only advice from Fable 5.2](diagrams/topology.svg)
+![Codex dispatches workers over SSH. Fable can act as an advisor or lead one scoped Opus assignment.](diagrams/topology.svg)
 
 [Editable Mermaid source](diagrams/topology.mmd)
 
-The orchestrator has direct SSH access to each ordinary worker account. Each worker runs independent Codex CLI sessions in isolated checkouts. GitHub stores reviewed project history. Optional VM, GPU, service, and device targets are separate resources with an explicit owner and authorization.
+The orchestrator has direct SSH access to each ordinary worker account. Each worker runs independent CLI sessions in isolated checkouts. A Mac worker can run [Codex and Claude Code](CLAUDE-WORKER.md) under the same account. GitHub stores reviewed project history. The macOS desktop, VMs, GPUs, services, and devices are shared resources with an explicit owner for each task.
 
 An optional highly capable advisor, such as Fable 5.2, connects only to the orchestrator. It receives a focused brief and evidence and returns a critique or diagnosis. It does not own files, dispatch workers, integrate changes, or publish. Workers report blockers to the orchestrator, never directly to the advisor.
+
+For [limited Fable orchestration](FABLE-ORCHESTRATION.md), the user explicitly asks Fable to lead one Opus assignment. Codex supplies the approved scope and retains dispatch and integration. Fable authors the brief and reviews the worker's outcome.
 
 ## Task lifecycle
 

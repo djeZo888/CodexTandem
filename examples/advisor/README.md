@@ -40,10 +40,10 @@ spending policy. Unlike the original setup example, missing `modelUsage` returns
 `MODEL_MISMATCH` (exit 7), and the fixed model must match exactly rather than as a
 substring; neither missing identity nor a similar model name counts as success.
 
-Read-only operation depends on Claude permissions as well as the role. Safe mode
-does not erase saved permission rules, so preapproved Bash commands can still
-write. Check each checkout's applicable settings. The wrapper itself writes logs;
-it is not an OS filesystem sandbox or proof of a checkout-only read boundary.
+The wrapper limits project tools to Read, Glob, Grep and optional reading helpers.
+Claude permissions still apply, and the wrapper itself writes private logs. Review
+the effective tools before using a new CLI version or enabling helpers. Use a
+private review directory with the approved files when consulting on documents.
 `--strict-model 0` leaves fallback to the account's existing settings. Give
 concurrent calls distinct topics, keep `.consult/` out of Git, and never put
 credentials in briefs or logs.
