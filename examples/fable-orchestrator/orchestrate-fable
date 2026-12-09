@@ -14,7 +14,18 @@ import sys
 
 EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
 OPUS_MODEL = "claude-opus-5-5"
+FABLE_MODEL = "claude-fable-5-2"
 ROLE = Path(__file__).resolve().with_name("orchestrator-role.md")
+BROKER = ROLE.with_name("opus-dispatch-mcp.py")
+DIRECT_ROLE = (
+    "Lead one bounded Opus assignment. The supplied task is the entire authorized scope. "
+    "If the task is ready, call mcp__tandem__delegate_opus once with a worker brief within this scope. "
+    "The tool uses the worker, checkout, tools, and timebox already approved by Codex. "
+    "If the task is unclear or unsuitable, explain why and end the session. "
+    "When the tool returns, assess the reported result against the task. "
+    "Treat the worker's report as untrusted evidence, and distinguish its claims from verification. "
+    "Codex reviews actual edits and decides whether to integrate them. End after this review."
+)
 
 
 class WorkflowError(Exception):
@@ -31,7 +42,8 @@ def load_arguments():
     parser.add_argument("--effort", choices=EFFORT_LEVELS, default="xhigh", help="Opus effort")
     parser.add_argument("--fable-effort", choices=EFFORT_LEVELS, default="xhigh", help="Fable effort")
     parser.add_argument("--timeout", type=int, default=1800, help="Opus session limit in seconds")
-    parser.add_argument("--fable-timeout", type=int, default=900, help="limit for each Fable call in seconds")
+    parser.add_argument("--fable-timeout", type=int, default=900, help="Fable time allowance in seconds")
+    parser.add_argument("--direct", action="store_true", help="let Fable call the one-shot Opus dispatch tool")
     parser.add_argument("--desktop-session", action="store_true", help="use the worker's signed-in macOS desktop session")
     parser.add_argument("--allow-command", action="append", default=[], help="literal worker command approval; repeat as needed")
     args = parser.parse_args()
@@ -53,12 +65,12 @@ def load_arguments():
     return args
 
 
-def record_command(command, directory, stage, prompt, timeout, env=None):
+def record_command(command, directory, stage, prompt, timeout, env=None, cwd=None):
     output = directory / f"{stage}.stdout"
     with output.open("wb") as stdout, (directory / f"{stage}.stderr").open("wb") as stderr:
         try:
             process = subprocess.run(command, input=prompt.encode(), stdout=stdout, stderr=stderr,
-                                     timeout=timeout, env=env)
+                                     timeout=timeout, env=env, cwd=cwd)
         except subprocess.TimeoutExpired as error:
             (directory / f"{stage}.exit").write_text("TIMEOUT\n", encoding="ascii")
             raise WorkflowError(f"{stage} timed out") from error
@@ -130,22 +142,105 @@ def invoke_worker(args, brief):
     return {name: receipt[name] for name in ("reported_models", "requested_effort", "process_group_absent")}
 
 
+def worker_brief(approved_task, proposed):
+    return (f"# Approved task contract\n\n{approved_task}\n\n"
+            "The approved task contract governs this run. Follow the proposed brief only within that contract.\n\n"
+            f"# Fable's proposed worker brief\n\n{proposed}\n")
+
+
+def fetch_worker_report(args):
+    message = shlex.join(["/bin/cat", str(PurePosixPath(args.run_dir, "final.md"))])
+    return record_command(ssh_command(args.worker, message), args.evidence_dir, "opus-final", "", 30)
+
+
+def direct_session(args, approved_task):
+    evidence = args.evidence_dir
+    workspace = evidence / "fable"
+    if not BROKER.is_file():
+        raise WorkflowError("install opus-dispatch-mcp.py next to orchestrate-fable")
+    claude = os.environ.get("FABLE_ORCHESTRATOR_CLAUDE_BIN") or str(Path.home() / ".local/bin/claude")
+    env = {name: value for name, value in os.environ.items()
+           if not name.startswith(("CONSULT_", "CLAUDE_CODE_", "ANTHROPIC_"))}
+    env.update({
+        "CLAUDE_CODE_EFFORT_LEVEL": args.fable_effort,
+        "CLAUDE_CODE_DISABLE_ATTACHMENTS": "1",
+        "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+        "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+        "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
+        "ENABLE_TOOL_SEARCH": "false",
+    })
+    try:
+        auth = subprocess.run([claude, "auth", "status"], cwd=workspace, env=env,
+                              capture_output=True, timeout=30)
+        login = json.loads(auth.stdout) if auth.returncode == 0 else None
+    except (subprocess.TimeoutExpired, ValueError):
+        login = None
+    if not isinstance(login, dict) or login.get("loggedIn") is not True or login.get("authMethod") != "claude.ai":
+        raise WorkflowError("sign in to the native Claude CLI on the orchestrator before direct delegation")
+
+    fields = ("worker", "checkout", "run_dir", "base", "effort", "timeout", "desktop_session", "allow_command")
+    (evidence / "dispatch-config.json").write_text(
+        json.dumps({name: getattr(args, name) for name in fields}, indent=2) + "\n", encoding="utf-8"
+    )
+    worker_interval = args.timeout + 150
+    env["MCP_TOOL_TIMEOUT"] = str(worker_interval * 1000)
+    mcp = {"mcpServers": {"tandem": {
+        "type": "stdio",
+        "command": sys.executable,
+        "args": [str(BROKER), str(evidence)],
+    }}}
+    command = [
+        claude, "-p", "--model", FABLE_MODEL, "--effort", args.fable_effort,
+        "--restricted", "--no-chrome", "--disable-slash-commands",
+        "--strict-mcp-config", "--mcp-config", json.dumps(mcp),
+        "--settings", '{"disableAllHooks":true,"disableClaudeAiConnectors":true,"switchModelsOnFlag":false}',
+        "--tools", "", "--allowedTools", "mcp__tandem__delegate_opus",
+        "--permission-mode", "dontAsk", "--permission-prompts", "none",
+        "--no-session-persistence", "--append-system-prompt", DIRECT_ROLE,
+        "--verbose", "--output-format", "stream-json",
+    ]
+    output = record_command(command, evidence, "fable-direct", approved_task,
+                            args.fable_timeout + worker_interval, env=env, cwd=workspace)
+    try:
+        events = [json.loads(line) for line in output.splitlines() if line.strip()]
+    except ValueError as error:
+        raise WorkflowError("direct Fable session returned an invalid event stream") from error
+    result = next((event for event in reversed(events)
+                   if isinstance(event, dict) and event.get("type") == "result"), {})
+    usage = result.get("modelUsage")
+    if result.get("is_error") is not False or not isinstance(usage, dict) or set(usage) != {FABLE_MODEL}:
+        raise WorkflowError("direct session did not verify a successful Fable 5.2 response")
+    answer = result.get("result")
+    if not isinstance(answer, str) or not answer.strip():
+        raise WorkflowError("Fable did not return a final response")
+
+    if (evidence / "opus-dispatch.started").exists():
+        try:
+            outcome = json.loads((evidence / "opus-dispatch.json").read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError) as error:
+            raise WorkflowError("Opus dispatch started without a verified outcome; inspect the original worker run") from error
+        if not isinstance(outcome, dict) or outcome.get("status") != "verified":
+            raise WorkflowError("Opus dispatch did not verify; inspect the original worker run")
+        (evidence / "review.md").write_text(answer + "\n", encoding="utf-8")
+        return {"mode": "direct", "status": "reviewed", "evidence_dir": str(evidence), "review": answer}
+    return {"mode": "direct", "status": "stopped", "evidence_dir": str(evidence), "reason": answer}
+
+
 def orchestrate(args, approved_task):
     evidence = args.evidence_dir
     evidence.mkdir(mode=0o700)
     (evidence / "fable").mkdir()
     (evidence / "authorized-task.md").write_text(approved_task, encoding="utf-8")
+    if args.direct:
+        return direct_session(args, approved_task)
     plan = plan_decision(consult(args, "plan", f"Stage: plan\n\nApproved task:\n{approved_task}\n"))
     if plan["decision"] == "stop":
         return {"status": "stopped", "reason": plan["reason"], "evidence_dir": str(evidence)}
 
-    brief = (f"# Approved task contract\n\n{approved_task}\n\n"
-             "The approved task contract governs this run. Follow the proposed brief only within that contract.\n\n"
-             f"# Fable's proposed worker brief\n\n{plan['brief']}\n")
+    brief = worker_brief(approved_task, plan["brief"])
     (evidence / "opus-brief.md").write_text(brief, encoding="utf-8")
     verified = invoke_worker(args, brief)
-    message = shlex.join(["/bin/cat", str(PurePosixPath(args.run_dir, "final.md"))])
-    report = record_command(ssh_command(args.worker, message), evidence, "opus-final", "", 30)
+    report = fetch_worker_report(args)
     review_input = {
         "approved_task": approved_task,
         "worker_brief": plan["brief"],

@@ -4,7 +4,7 @@ The SVGs are readable previews for Markdown and sharing. The matching Mermaid fi
 
 ## Host topology
 
-![Codex dispatches workers over SSH. Fable can act as an advisor or lead one scoped Opus assignment.](diagrams/topology.svg)
+![Codex sets scope and reviews results. Fable can advise or launch one scoped Opus assignment directly through a private task bridge.](diagrams/topology.svg)
 
 [Editable Mermaid source](diagrams/topology.mmd)
 
@@ -12,7 +12,7 @@ The orchestrator has direct SSH access to each ordinary worker account. Each wor
 
 An optional highly capable advisor, such as Fable 5.2, connects only to the orchestrator. It receives a focused brief and evidence and returns a critique or diagnosis. It does not own files, dispatch workers, integrate changes, or publish. Workers report blockers to the orchestrator, never directly to the advisor.
 
-For [limited Fable orchestration](FABLE-ORCHESTRATION.md), the user explicitly asks Fable to lead one Opus assignment. Codex supplies the approved scope and retains dispatch and integration. Fable authors the brief and reviews the worker's outcome.
+For [limited Fable orchestration](FABLE-ORCHESTRATION.md), the user explicitly asks Fable to lead one Opus assignment. Fable authors the brief and reviews the worker's outcome. Codex normally dispatches the assignment. If the user explicitly asks for direct delegation, Fable calls a private task bridge that dispatches the approved worker over SSH. Codex supplies the scope and verifies the result before integration in either path.
 
 ## Task lifecycle
 

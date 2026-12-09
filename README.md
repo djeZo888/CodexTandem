@@ -4,9 +4,9 @@ A practical guide to coordinating coding agents across your own computers.
 
 One Codex orchestrator owns the plan, interfaces, review, integration, and publication. Workers run independent Codex or optional Claude Code sessions over SSH, implement bounded tasks in isolated checkouts, and return changes with the original execution evidence.
 
-**Claude Fable 5.2** can advise on a requested plan review or a blocker that both a worker and Codex cannot resolve. On explicit request, Fable can also lead one bounded **Claude Opus 5.5** assignment by preparing its brief and reviewing its result. Codex fixes the task scope, dispatches the worker, and decides what to integrate.
+**Claude Fable 5.2** can advise on a requested plan review or a blocker that both a worker and Codex cannot resolve. On explicit request, Fable can also lead one bounded **Claude Opus 5.5** assignment. Codex normally dispatches the worker from Fable's brief. When the user explicitly asks for direct delegation, Fable can start the assignment through a private, single-task tool. Codex fixes the scope up front and verifies the result before integration.
 
-![Codex dispatches coding workers over SSH. Fable can advise Codex or lead one scoped Opus assignment through it.](docs/diagrams/topology.svg)
+![Fable can advise Codex or lead one scoped Opus assignment. An explicit request enables direct dispatch through a private task bridge.](docs/diagrams/topology.svg)
 
 ## Start here
 
@@ -56,7 +56,7 @@ The command examples follow [official OpenAI documentation for non-interactive m
 | --- | --- | --- | --- |
 | Orchestrator | Interface contract, review, integration, release | Default branch and release decisions | Integration environment |
 | Optional advisor | Requested plan critique or diagnosis after worker and orchestrator are stuck | No file ownership, dispatch, or integration | Evidence supplied by the orchestrator; separate model account |
-| Optional Fable lead | Brief one approved Opus worker and review its result | The task scope, worker choice, and integration remain with Codex | Verified Fable and Opus sessions |
+| Optional Fable lead | Brief one approved Opus worker, start it directly when requested, and review its result | Codex fixes the task scope and worker and owns integration | Verified Fable and Opus sessions |
 | Worker 1 | API implementation and unit tests | API module and its tests | Agreed interface contract |
 | Worker 2 | UI implementation and component tests | UI module and its tests | Same contract; mock until API is ready |
 | Worker 3 | Independent tool or adapter | Adapter module and its tests | Shared device access only through an assigned gate |

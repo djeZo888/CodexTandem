@@ -3,6 +3,7 @@ flowchart TB
   A[Fable 5.2 as advisor<br/>Read-only plan critique or diagnosis]
   F[Fable 5.2 as limited lead<br/>Explicit request to brief Opus and review one task]
   D[Codex dispatch over SSH<br/>Pins worker, checkout, tools, and timebox]
+  B[Private task bridge<br/>One dispatch within Codex scope]
   C[Codex workers<br/>Isolated checkouts on assigned hosts]
   P[Claude Opus 5.5 worker<br/>Isolated checkout on a shared Mac]
   G[GitHub<br/>Reviewed project history]
@@ -14,6 +15,10 @@ flowchart TB
   O --> D
   D --> C
   D --> P
+  F -.->|Direct tool call on explicit request| B
+  B -.->|Approved assignment over SSH| P
+  P -.->|Verified receipt and report| B
+  B -.->|Worker result| F
   C -->|Diff, logs, exits| O
   P -->|Diff, logs, exits| O
   O --> G
@@ -25,4 +30,4 @@ flowchart TB
   class O,D codex
   class C,P worker
   class G,T resource
-  class A,F fable
+  class A,F,B fable
