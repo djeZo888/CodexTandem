@@ -10,6 +10,8 @@
 #   --resume ID     continue an earlier consultation by session ID
 #   --add-dir DIR   extra directory the advisor may read (repeatable)
 #   --timeout SEC   wall-clock limit in seconds (default: 2700); raise it for large reviews
+#   --effort LEVEL  low, medium, high, xhigh, or max (default: xhigh)
+#   --no-tools      use the supplied brief without file tools or helpers
 #   --subagents     let the advisor hand reading to helper agents: same model and effort,
 #                   a few at a time, no nesting. Faster on large reviews, and costs more
 #   --strict-model N
@@ -18,7 +20,7 @@
 #                      such an answer is reported as MODEL_MISMATCH
 #   --log-dir DIR   where briefs, answers and raw output are kept (default: .consult)
 #
-# The model and effort level are fixed by the owner below and are not options.
+# The model is fixed. Change effort only when explicitly requested.
 # There is no per-consult spending cap; the Claude account's own limits apply.
 #
 # stdout: the advisor's answer (Markdown).
@@ -39,15 +41,16 @@
 set -u
 umask 077
 
-# Fixed by the owner. Change only by editing these lines.
+# Model pinned by the owner. Effort defaults to extra-high.
 MODEL=claude-fable-5-2
 EFFORT=xhigh
 # Helper agents that may run at once when --subagents is given.
 SUBAGENT_MAX=4
 
-# Defaults the caller may change per consult with --strict-model and --subagents.
+# Defaults the caller may change per consult.
 STRICT_MODEL=1
 SUBAGENTS=0
+NO_TOOLS=0
 
 CLAUDE_BIN=${CONSULT_CLAUDE_BIN:-$HOME/.local/bin/claude}
 TIMEOUT=${CONSULT_TIMEOUT_SEC:-2700}
@@ -115,6 +118,8 @@ while [ $# -gt 0 ]; do
     --resume)  need_arg "$@"; RESUME=$2; shift 2 ;;
     --add-dir) need_arg "$@"; ADD_DIRS="$ADD_DIRS$2$NL"; shift 2 ;;
     --timeout) need_arg "$@"; TIMEOUT=$2; shift 2 ;;
+    --effort)  need_arg "$@"; EFFORT=$2; shift 2 ;;
+    --no-tools) NO_TOOLS=1; shift ;;
     --subagents) SUBAGENTS=1; shift ;;
     --strict-model) need_arg "$@"; STRICT_MODEL=$2; shift 2 ;;
     --log-dir) need_arg "$@"; LOG_DIR=$2; shift 2 ;;
@@ -126,6 +131,8 @@ done
 case $TIMEOUT in ''|*[!0-9]*) die 2 "USAGE --timeout must be a whole number of seconds" ;; esac
 case $GRACE in ''|*[!0-9]*) GRACE=15 ;; esac
 case $STRICT_MODEL in 0|1) ;; *) die 2 "USAGE --strict-model must be 0 or 1" ;; esac
+case $EFFORT in low|medium|high|xhigh|max) ;; *) die 2 "USAGE invalid --effort level: $EFFORT" ;; esac
+[ "$NO_TOOLS:$SUBAGENTS" != 1:1 ] || die 2 "USAGE --no-tools cannot be combined with --subagents"
 
 if [ -n "$WORKDIR" ]; then
   cd "$WORKDIR" || die 2 "USAGE cannot cd to $WORKDIR"
@@ -162,6 +169,7 @@ else
   TOOLS="Read,Glob,Grep"
   sub=off
 fi
+[ "$NO_TOOLS" = 0 ] || TOOLS=
 
 mkdir -p "$LOG_DIR" || die 3 "SETUP cannot create log dir: $LOG_DIR"
 safe_topic=$(printf %s "$TOPIC" | LC_ALL=C tr -c 'A-Za-z0-9._-' '-')

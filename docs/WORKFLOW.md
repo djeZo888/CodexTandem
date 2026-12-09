@@ -12,6 +12,8 @@ If the user explicitly requests a plan review by the optional advisor, send the 
 
 Choose capable, lower-cost models for routine work within the user's model selections. Keep a premium advisor available for difficult reasoning instead of assigning it every implementation task. The aim is to reduce total retries and rework, not merely the price of one request; measure project cost and acceptance outcomes before claiming savings.
 
+When the user explicitly requests [limited Fable orchestration](FABLE-ORCHESTRATION.md), fix the authorized scope and worker slot before asking Fable to write the Opus brief. That workflow returns Fable's assessment and the original worker evidence to Codex for acceptance.
+
 Independent tasks may run in parallel across physical machines. Multiple sessions on one machine require isolated workspaces and disjoint files and resources. Do not count an idle session waiting on a dependency as productive capacity.
 
 Record which CLI and model owns the task as well as which physical host runs it. A Codex session and an Opus session on the same Mac each get a separate checkout. Assign the macOS desktop to one active session for GUI checks.

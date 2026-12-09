@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """Exercise the worker runner without signing in or calling a model."""
 
+from contextlib import redirect_stderr, redirect_stdout
 import fcntl
+import io
 import json
 import os
 from pathlib import Path
+import plistlib
+import runpy
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 
 RUNNER = Path(__file__).with_name("run-claude-worker").resolve()
@@ -105,6 +111,7 @@ class WorkerSmokeTest(unittest.TestCase):
         run = self.run_worker("--allow-command", "python3 -m unittest", mode="allow_command")
         receipt = self.receipt(run, 0, 0)
         self.assertEqual(receipt["reported_models"], ["claude-opus-5-5"])
+        self.assertEqual(receipt["requested_effort"], "xhigh")
         self.assertTrue(receipt["process_group_absent"])
         self.assertEqual(receipt["session_id"], "test-session")
         self.assertEqual((self.log / "final.md").read_text(), "Edited the fixture.\n")
@@ -157,6 +164,58 @@ class WorkerSmokeTest(unittest.TestCase):
         receipt = self.receipt(run, 124, -15)
         self.assertTrue(receipt["process_group_absent"])
         self.assertIn('"subtype":"init"', (self.log / "events.jsonl").read_text())
+
+    def run_desktop_worker(self, base):
+        run_desktop = runpy.run_path(str(RUNNER))["run_desktop"]
+        args = SimpleNamespace(base=base, effort="xhigh", timeout=5, allow_command=[])
+        calls = []
+        registered = None
+
+        def fake_launchctl(action, *params):
+            nonlocal registered
+            calls.append(action)
+            if action == "bootstrap":
+                domain, plist = params
+                self.assertEqual(domain, "gui/501")
+                job = plistlib.loads(Path(plist).read_bytes())
+                registered = f"{domain}/{job['Label']}"
+                self.assertTrue(job["RunAtLoad"])
+                env = dict(os.environ, CLAUDE_WORKER_BIN=str(self.cli), FAKE_CLAUDE_MODE="ok")
+                env.update(job["EnvironmentVariables"])
+                with open(job["StandardInPath"], "rb") as brief, \
+                     open(job["StandardOutPath"], "wb") as out, open(job["StandardErrorPath"], "wb") as err:
+                    subprocess.run(job["ProgramArguments"], stdin=brief, stdout=out, stderr=err, env=env, timeout=10)
+                return subprocess.CompletedProcess(params, 0)
+            if action == "bootout":
+                self.assertEqual(params, (registered,))
+                registered = None
+                return subprocess.CompletedProcess(params, 0)
+            self.assertEqual(action, "print")
+            return subprocess.CompletedProcess(params, 0 if params == (registered,) else 113)
+
+        stdout, stderr = (io.TextIOWrapper(io.BytesIO(), encoding="utf-8") for _ in range(2))
+        with patch.dict(run_desktop.__globals__, desktop_domain=lambda: "gui/501", launchctl=fake_launchctl), \
+             redirect_stdout(stdout), redirect_stderr(stderr):
+            status = run_desktop(args, self.checkout, self.log, b"Change the fixture.\n")
+        self.assertEqual(calls, ["bootstrap", "bootout", "print"])
+        self.assertIsNone(registered)
+        self.assertEqual(list(self.log.parent.glob(".claude-desktop-*")), [])
+        return status, stdout.buffer.getvalue().decode(), stderr.buffer.getvalue().decode()
+
+    def test_desktop_session_preserves_worker_result(self):
+        status, stdout, stderr = self.run_desktop_worker(self.base)
+        self.assertEqual(status, 0, stderr)
+        result = json.loads(stdout)
+        self.assertEqual(result["requested_effort"], "xhigh")
+        self.assertEqual(result["wrapper_exit"], 0)
+        self.assertEqual((self.checkout / "fixture.txt").read_text(), "Edited by test fixture.\n")
+
+    def test_desktop_session_preserves_preflight_failure(self):
+        status, stdout, stderr = self.run_desktop_worker("a" * 40)
+        self.assertEqual(status, 3)
+        self.assertEqual(stdout, "")
+        self.assertIn("checkout HEAD differs from --base", stderr)
+        self.assertFalse(self.log.exists())
 
 
 if __name__ == "__main__":

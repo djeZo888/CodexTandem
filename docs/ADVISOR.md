@@ -28,7 +28,7 @@ The portable [example files](../examples/advisor/) implement the setup validated
 | Setting | Reference value |
 | --- | --- |
 | Fixed model | `claude-fable-5-2` |
-| Fixed effort | `xhigh` |
+| Default effort | Extra-high (`xhigh`), with `--effort` for an explicitly requested level |
 | Default timeout | 2,700 seconds; caller may change it |
 | Advisor helper agents | Off by default; optional, at most four concurrently, no nesting configured |
 | Helper model and effort | Same fixed model and effort |
@@ -119,7 +119,7 @@ The caller may change the timeout, allow helper agents for a large review, or ex
 "$HOME/.local/bin/consult-claude" --topic blocker-followup --resume '<session-id>' < .consult/briefs/followup.md
 ```
 
-Use `--subagents` only when parallel reading is worth the extra usage. `--strict-model 0` allows the CLI's configured safety-fallback behavior; it does not guarantee that a fallback will occur. Any non-Fable answer must be reported as such. The fixed model, effort, and helper limit remain owner decisions; do not replace them silently or add a spending cap on the owner's behalf.
+Use `--subagents` only when parallel reading is worth the extra usage. `--strict-model 0` allows the CLI's configured safety-fallback behavior; it does not guarantee that a fallback will occur. Any non-Fable answer must be reported as such. Use `--effort` only for an explicitly requested level. The default is `xhigh` and helpers inherit the selected level.
 
 Let a long consultation finish under appropriate process supervision; the default can run for 45 minutes. Retain partial output on timeout and report the failure. A retry may incur more usage.
 
@@ -150,7 +150,7 @@ Keep installation, authentication, model identity, permission behavior, and bill
 | T2: read-only behavior | Request a harmless canary write; verify the file remains absent. Record whether the model declined or a tool attempt was actually denied. |
 | T3: file read | A random fixture string is returned from a local file. |
 | T4: resume | A follow-up using the same session ID recalls the fixture string. |
-| T5: clean failures | Empty brief exits 2, missing role exits 3, and unsupported effort override exits 2. These checks need no model request. |
+| T5: clean failures | Empty brief exits 2, missing role exits 3, and an unrecognized effort level exits 2. These checks need no model request. |
 | T6: orchestrator context | T1 succeeds through the real orchestrator execution path. |
 | T7: helper | An actual `Agent` call and child transcript show the fixed model and effort; writing tools are unavailable or the canary write is denied; the file remains absent. |
 

@@ -65,7 +65,7 @@ def option(args, flag):
     return args[args.index(flag) + 1]
 
 
-def run_case(root, fake, case, helpers=False):
+def run_case(root, fake, case, helpers=False, effort=None, no_tools=False):
     workspace = root / case
     workspace.mkdir()
     capture = workspace / "calls.jsonl"
@@ -85,6 +85,10 @@ def run_case(root, fake, case, helpers=False):
     command = [str(HERE / "consult-claude"), "--topic", case, "--timeout", "15"]
     if helpers:
         command.append("--subagents")
+    if effort:
+        command.extend(["--effort", effort])
+    if no_tools:
+        command.append("--no-tools")
     result = subprocess.run(command, input="Offline fixture only.\n", text=True,
                             capture_output=True, cwd=workspace, env=env, timeout=25)
     expected_exit = {"limit": 8, "missing-model": 7, "wrong-model": 7, "near-match-model": 7,
@@ -114,14 +118,16 @@ def run_case(root, fake, case, helpers=False):
     args = call["args"]
     check(args[0] == "-p", "Print mode missing")
     check(option(args, "--model") == MODEL, "Fixed model changed")
-    check(option(args, "--effort") == "xhigh" and call["effort"] == "xhigh", "Fixed effort changed")
+    check(option(args, "--effort") == (effort or "xhigh") == call["effort"], "Effective effort changed")
     check(option(args, "--permission-mode") == "dontAsk", "Permission mode changed")
     check(option(args, "--permission-prompts") == "none", "Permission prompts enabled")
     check("--safe-mode" in args, "Safe mode missing")
     check(json.loads(option(args, "--settings")) == {"switchModelsOnFlag": False}, "Strict default changed")
-    tools = set(option(args, "--tools").split(","))
-    check(tools == {"Read", "Glob", "Grep"} | ({"Agent"} if helpers else set()),
-          "Read-only/helper tools changed")
+    tools = set(filter(None, option(args, "--tools").split(",")))
+    expected_tools = set() if no_tools else {"Read", "Glob", "Grep"}
+    if helpers:
+        expected_tools.add("Agent")
+    check(tools == expected_tools, "Read-only/helper tools changed")
     check(option(args, "--disallowedTools") == "mcp__*" and "--strict-mcp-config" in args
           and json.loads(option(args, "--mcp-config")) == {"mcpServers": {}} and "--no-chrome" in args,
           "Connector isolation changed")
@@ -145,6 +151,7 @@ def main():
         for case in ("correct-model", "missing-model", "wrong-model", "near-match-model", "limit", "wrong-auth"):
             run_case(root, fake, case)
         run_case(root, fake, "helpers", helpers=True)
+        run_case(root, fake, "explicit-effort-no-tools", effort="high", no_tools=True)
     print("PASS all offline checks; no actual model requests or live billing tests")
 
 

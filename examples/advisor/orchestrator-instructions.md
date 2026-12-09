@@ -37,9 +37,9 @@ How to consult
 3. Use `--resume <session-id>` only for the same review topic. Allow at most two
    rounds per topic; after that, decide and record the remaining uncertainty.
 
-The model `claude-fable-5-2`, effort `xhigh`, helper limit `4`, and absence of a
-per-consult spending cap are fixed choices. Do not change them or silently use
-another model. Account limits control spending; a timeout is not a spending cap.
+Use model `claude-fable-5-2` and default effort `xhigh`. Pass `--effort` only
+when the user explicitly requests a different level. Keep the helper limit at
+`4`. Account controls govern spending, including on timed-out consultations.
 The timeout defaults to 2,700 seconds and may be adjusted for the review.
 Helpers are off by default; `--subagents` permits reading helpers on the same
 model and effort and can increase usage. Strict model selection defaults to 1;

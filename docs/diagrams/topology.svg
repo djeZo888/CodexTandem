@@ -1,74 +1,75 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1120" viewBox="0 0 1500 1120" role="img" aria-labelledby="title desc">
-<title id="title">CodexTandem with an optional expert advisor</title>
-<desc id="desc">One orchestrator coordinates capable workers over SSH. It may consult a read-only Fable 5.2 advisor for a user-requested plan review or when both worker and orchestrator cannot resolve a problem. Advice returns to the orchestrator, which alone decides, dispatches, integrates, and publishes.</desc>
-<rect width="1500" height="1120" rx="20" fill="#f8faff"/>
-<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse"><path d="M1,1 L9,5 L1,9" fill="none" stroke="#6f82a3" stroke-width="1.6" stroke-linejoin="round"/></marker><marker id="advice-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse"><path d="M1,1 L9,5 L1,9" fill="none" stroke="#ad7420" stroke-width="1.6" stroke-linejoin="round"/></marker></defs>
-<g font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
-<text x="45" y="56" fill="#172644" font-size="32" font-weight="700" text-anchor="start">Capable workers by default. Expert advice when needed.</text>
-<text x="45" y="89" fill="#586985" font-size="18" font-weight="400" text-anchor="start">Keep routine work with lower-cost models that meet the task; reserve premium reasoning for difficult decisions.</text>
-<path d="M 450 218 L 335 218" fill="none" stroke="#6f82a3" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<text x="393" y="200" fill="#586985" font-size="15" font-weight="500" text-anchor="middle">publish</text>
-<path d="M 900 203 L 1100 203" fill="none" stroke="#ad7420" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 6" marker-end="url(#advice-arrow)"/>
-<text x="1000" y="187" fill="#ad7420" font-size="16" font-weight="600" text-anchor="middle">brief + evidence</text>
-<path d="M 1100 280 L 900 280" fill="none" stroke="#ad7420" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 6" marker-end="url(#advice-arrow)"/>
-<text x="1000" y="266" fill="#ad7420" font-size="16" font-weight="600" text-anchor="middle">critique / diagnosis</text>
-<path d="M 675 320 L 675 560 L 250 560 L 250 630" fill="none" stroke="#6f82a3" stroke-width="2.2" stroke-linejoin="round" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
-<path d="M 675 320 L 675 560 L 750 560 L 750 630" fill="none" stroke="#6f82a3" stroke-width="2.2" stroke-linejoin="round" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
-<path d="M 675 320 L 675 560 L 1250 560 L 1250 630" fill="none" stroke="#6f82a3" stroke-width="2.2" stroke-linejoin="round" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
-<path d="M 560 320 L 560 345 L 20 345 L 20 965 L 500 965" fill="none" stroke="#6f82a3" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<rect x="45" y="145" width="290" height="175" rx="16" fill="#f3edfb" stroke="#8c68b3" stroke-width="1.6"/>
-<rect x="63" y="166" width="5" height="25" rx="2.5" fill="#8c68b3"/>
-<text x="80" y="187" fill="#172644" font-size="23" font-weight="650" text-anchor="start">GitHub</text>
-<text x="69" y="223" fill="#586985" font-size="16" font-weight="400" text-anchor="start">Reviewed project history</text>
-<text x="69" y="251" fill="#586985" font-size="16" font-weight="400" text-anchor="start">Required review / merge gate</text>
-<rect x="450" y="145" width="450" height="175" rx="16" fill="#eaf0ff" stroke="#4261b9" stroke-width="1.6"/>
-<rect x="468" y="166" width="5" height="25" rx="2.5" fill="#4261b9"/>
-<text x="485" y="187" fill="#172644" font-size="23" font-weight="650" text-anchor="start">Mac orchestrator</text>
-<text x="474" y="223" fill="#586985" font-size="18" font-weight="400" text-anchor="start">Plan + contracts + dispatch</text>
-<text x="474" y="251" fill="#586985" font-size="18" font-weight="400" text-anchor="start">Verify advice + own every decision</text>
-<text x="474" y="279" fill="#586985" font-size="18" font-weight="400" text-anchor="start">Review + integrate + publish</text>
-<rect x="1100" y="145" width="355" height="175" rx="16" fill="#fff3db" stroke="#ad7420" stroke-width="1.6"/>
-<rect x="1118" y="166" width="5" height="25" rx="2.5" fill="#ad7420"/>
-<text x="1135" y="187" fill="#172644" font-size="23" font-weight="650" text-anchor="start">Optional advisor</text>
-<text x="1124" y="223" fill="#586985" font-size="17" font-weight="400" text-anchor="start">Example: Claude Fable 5.2</text>
-<text x="1124" y="251" fill="#586985" font-size="17" font-weight="400" text-anchor="start">Read files; return written advice</text>
-<text x="1124" y="279" fill="#586985" font-size="17" font-weight="400" text-anchor="start">No edits, dispatch, or integration</text>
-<rect x="1100" y="370" width="355" height="150" rx="16" fill="#fff3db" stroke="#ad7420" stroke-width="1.6"/>
-<rect x="1118" y="391" width="5" height="25" rx="2.5" fill="#ad7420"/>
-<text x="1135" y="412" fill="#172644" font-size="21" font-weight="650" text-anchor="start">Consult only for</text>
-<text x="1124" y="448" fill="#586985" font-size="16" font-weight="400" text-anchor="start">User-requested plan review, OR</text>
-<text x="1124" y="476" fill="#586985" font-size="16" font-weight="400" text-anchor="start">worker AND orchestrator stuck</text>
-<text x="1124" y="504" fill="#586985" font-size="16" font-weight="400" text-anchor="start">after examining the evidence</text>
-<rect x="480.9" y="368" width="388.2" height="28" rx="4" fill="#f8faff"/>
-<text x="675" y="390" fill="#4261b9" font-size="19" font-weight="600" text-anchor="middle">Verified SSH + fresh bounded brief</text>
-<rect x="400.5" y="402" width="549.0" height="25" rx="4" fill="#f8faff"/>
-<text x="675" y="421" fill="#586985" font-size="16" font-weight="400" text-anchor="middle">Changes, original logs, exits, and closure evidence return</text>
-<rect x="45" y="630" width="410" height="165" rx="16" fill="#e9f7f4" stroke="#208c80" stroke-width="1.6"/>
-<rect x="63" y="651" width="5" height="25" rx="2.5" fill="#208c80"/>
-<text x="80" y="672" fill="#172644" font-size="23" font-weight="650" text-anchor="start">Mac worker 1</text>
-<text x="69" y="708" fill="#586985" font-size="17" font-weight="400" text-anchor="start">Codex or Claude Code sessions</text>
-<text x="69" y="736" fill="#586985" font-size="17" font-weight="400" text-anchor="start">Isolated checkouts + owned files</text>
-<text x="69" y="764" fill="#586985" font-size="17" font-weight="400" text-anchor="start">Implement + test; report blockers</text>
-<rect x="545" y="630" width="410" height="165" rx="16" fill="#e9f7f4" stroke="#208c80" stroke-width="1.6"/>
-<rect x="563" y="651" width="5" height="25" rx="2.5" fill="#208c80"/>
-<text x="580" y="672" fill="#172644" font-size="23" font-weight="650" text-anchor="start">Mac worker 2</text>
-<text x="569" y="708" fill="#586985" font-size="17" font-weight="400" text-anchor="start">1..N independent Codex CLI sessions</text>
-<text x="569" y="736" fill="#586985" font-size="17" font-weight="400" text-anchor="start">Isolated checkouts + owned files</text>
-<text x="569" y="764" fill="#586985" font-size="17" font-weight="400" text-anchor="start">Implement + test; report blockers</text>
-<rect x="1045" y="630" width="410" height="165" rx="16" fill="#e9f7f4" stroke="#208c80" stroke-width="1.6"/>
-<rect x="1063" y="651" width="5" height="25" rx="2.5" fill="#208c80"/>
-<text x="1080" y="672" fill="#172644" font-size="23" font-weight="650" text-anchor="start">Linux ARM worker 3</text>
-<text x="1069" y="708" fill="#586985" font-size="17" font-weight="400" text-anchor="start">1..N independent Codex CLI sessions</text>
-<text x="1069" y="736" fill="#586985" font-size="17" font-weight="400" text-anchor="start">Isolated checkouts + owned files</text>
-<text x="1069" y="764" fill="#586985" font-size="17" font-weight="400" text-anchor="start">Implement + test; report blockers</text>
-<text x="750" y="839" fill="#208c80" font-size="18" font-weight="600" text-anchor="middle">Workers report to the orchestrator. They never contact or delegate to the advisor directly.</text>
-<rect x="500" y="905" width="500" height="120" rx="16" fill="#f3edfb" stroke="#8c68b3" stroke-width="1.6"/>
-<rect x="518" y="926" width="5" height="25" rx="2.5" fill="#8c68b3"/>
-<text x="535" y="947" fill="#172644" font-size="23" font-weight="650" text-anchor="start">Optional test targets</text>
-<text x="524" y="983" fill="#586985" font-size="18" font-weight="400" text-anchor="start">VM • GPU • service • device</text>
-<text x="524" y="1011" fill="#586985" font-size="18" font-weight="400" text-anchor="start">Explicit owner + authorization</text>
-<text x="70" y="940" fill="#8c68b3" font-size="18" font-weight="600" text-anchor="start">Serial resource gate</text>
-<text x="70" y="987" fill="#586985" font-size="16" font-weight="400" text-anchor="start">Only the orchestrator assigns access.</text>
-<text x="45" y="1088" fill="#586985" font-size="18" font-weight="400" text-anchor="start">Advisor disabled? The original workflow still works. No advisor result is required for routine work.</text>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="700" viewBox="0 0 1280 700" role="img" aria-labelledby="title desc">
+<title id="title">CodexTandem worker and Fable workflows</title>
+<desc id="desc">Codex owns scope, dispatch, integration, and publication. On request, Fable can advise or lead a bounded Opus assignment. Codex launches each worker over SSH and reviews original results.</desc>
+<defs>
+  <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse"><path d="M1 1L9 5 1 9" fill="none" stroke="#64789b" stroke-width="1.5" stroke-linejoin="round"/></marker>
+  <marker id="fable-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse"><path d="M1 1L9 5 1 9" fill="none" stroke="#9e6718" stroke-width="1.5" stroke-linejoin="round"/></marker>
+  <style>
+    text{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:#253851}
+    .title{font-size:31px;font-weight:700;fill:#172644}
+    .heading{font-size:21px;font-weight:700;fill:#172644}
+    .body{font-size:17px}
+    .label{font-size:15px;font-weight:600;fill:#455c80}
+    .fable-label{fill:#87550e}
+    .link{fill:none;stroke:#64789b;stroke-width:2.2;stroke-linejoin:round}
+    .optional{fill:none;stroke:#9e6718;stroke-width:2;stroke-dasharray:6 5;stroke-linejoin:round}
+    .codex{fill:#eaf0ff;stroke:#4261b9}
+    .fable{fill:#fff3db;stroke:#ad7420}
+    .worker{fill:#e9f7f4;stroke:#208c80}
+    .resource{fill:#f3edfb;stroke:#8c68b3}
+    .card{stroke-width:1.6}
+  </style>
+</defs>
+<rect width="1280" height="700" rx="20" fill="#f8faff"/>
+<text class="title" x="42" y="52">CodexTandem</text>
+<text class="body" x="42" y="80">Codex coordinates workers. Fable can advise or lead one scoped Opus assignment.</text>
+
+<path class="link" d="M420 168H295" marker-end="url(#arrow)"/>
+<path class="link" d="M860 168H985" marker-end="url(#arrow)"/>
+<path class="optional" d="M520 222V270H220V320" marker-start="url(#fable-arrow)" marker-end="url(#fable-arrow)"/>
+<path class="optional" d="M760 222V270H1060V320" marker-start="url(#fable-arrow)" marker-end="url(#fable-arrow)"/>
+<path class="link" d="M640 222V320" marker-end="url(#arrow)"/>
+<path class="link" d="M640 446V493H400V535" marker-end="url(#arrow)"/>
+<path class="link" d="M640 446V493H880V535" marker-end="url(#arrow)"/>
+
+<rect class="card resource" x="40" y="116" width="255" height="106" rx="14"/>
+<text class="heading" x="62" y="155">GitHub</text>
+<text class="body" x="62" y="186">Reviewed project history</text>
+
+<rect class="card codex" x="420" y="110" width="440" height="112" rx="14"/>
+<text class="heading" x="442" y="148">Codex orchestrator</text>
+<text class="body" x="442" y="177">Owns scope, permissions, and review</text>
+<text class="body" x="442" y="201">Integrates and publishes changes</text>
+
+<rect class="card resource" x="985" y="116" width="255" height="106" rx="14"/>
+<text class="heading" x="1007" y="155">Shared resources</text>
+<text class="body" x="1007" y="186">Desktop, devices, VM, GPU</text>
+
+<text class="label fable-label" x="370" y="255" text-anchor="middle">Focused evidence and findings</text>
+<text class="label fable-label" x="910" y="255" text-anchor="middle">Approved scope, brief, and review</text>
+
+<rect class="card fable" x="40" y="320" width="360" height="126" rx="14"/>
+<text class="heading" x="62" y="355">Fable 5.2 as advisor</text>
+<text class="body" x="62" y="384">Read-only plan critique or diagnosis</text>
+<text class="body" x="62" y="412">On request or a shared blocker</text>
+
+<rect class="card codex" x="470" y="320" width="340" height="126" rx="14"/>
+<text class="heading" x="492" y="355">Codex dispatch over SSH</text>
+<text class="body" x="492" y="384">Pinned worker, checkout, and tools</text>
+<text class="body" x="492" y="412">Receives changes, logs, and exits</text>
+
+<rect class="card fable" x="880" y="320" width="360" height="126" rx="14"/>
+<text class="heading" x="902" y="355">Fable 5.2 as limited lead</text>
+<text class="body" x="902" y="384">Explicit request to lead one task</text>
+<text class="body" x="902" y="412">Briefs Opus and reviews its result</text>
+
+<rect class="card worker" x="205" y="535" width="390" height="112" rx="14"/>
+<text class="heading" x="227" y="574">Codex workers</text>
+<text class="body" x="227" y="605">Isolated checkouts on assigned hosts</text>
+
+<rect class="card worker" x="685" y="535" width="390" height="112" rx="14"/>
+<text class="heading" x="707" y="574">Claude Opus 5.5 worker</text>
+<text class="body" x="707" y="605">Isolated checkout on a shared Mac</text>
+
+<text class="label" x="640" y="678" text-anchor="middle">Codex verifies the actual diff, tests, and process closure before integration.</text>
 </svg>

@@ -4,9 +4,9 @@ A practical guide to coordinating coding agents across your own computers.
 
 One Codex orchestrator owns the plan, interfaces, review, integration, and publication. Workers run independent Codex or optional Claude Code sessions over SSH, implement bounded tasks in isolated checkouts, and return changes with the original execution evidence.
 
-An optional highly capable advisor, such as **Claude Fable 5.2**, adds a second opinion for requested plan reviews and problems that both a worker and the orchestrator cannot solve. The orchestrator remains in charge; the advisor reads evidence and recommends, then ordinary workers carry out the accepted work.
+**Claude Fable 5.2** can advise on a requested plan review or a blocker that both a worker and Codex cannot resolve. On explicit request, Fable can also lead one bounded **Claude Opus 5.5** assignment by preparing its brief and reviewing its result. Codex fixes the task scope, dispatches the worker, and decides what to integrate.
 
-![Orchestrator, workers, optional advisor, GitHub, and test targets](docs/diagrams/topology.svg)
+![Codex dispatches coding workers over SSH. Fable can advise Codex or lead one scoped Opus assignment through it.](docs/diagrams/topology.svg)
 
 ## Start here
 
@@ -16,6 +16,7 @@ An optional highly capable advisor, such as **Claude Fable 5.2**, adds a second 
 4. [View the diagrams and edit their Mermaid sources](docs/DIAGRAMS.md).
 5. Optional: [add a premium advisor for plan review and hard blockers](docs/ADVISOR.md).
 6. Optional: [add a Claude Opus 5.5 worker for coding and native macOS app checks](docs/CLAUDE-WORKER.md).
+7. Optional: [let Fable lead a bounded Opus assignment](docs/FABLE-ORCHESTRATION.md).
 
 ## Optional advisor, selective spending
 
@@ -27,6 +28,8 @@ Consult the advisor in two cases:
 - **Unresolved problem:** a worker cannot solve the problem, and the orchestrator examines the evidence but also cannot resolve it or find a solution.
 
 A worker reports its blocker to the orchestrator; it does not call the advisor directly. The advisor is optional, may still be unable to solve the problem, and does not replace tests or the orchestrator's judgment. When it is unavailable, report that fact and let the user choose whether to continue without the review or restore access or credits. See [Advisor setup and use](docs/ADVISOR.md) for the reference wrapper, limits, and examples.
+
+The Fable advisor, Fable orchestration, and Opus worker launchers default to extra-high effort (`xhigh`). Use a different effort when the user explicitly requests it.
 
 ## The operating rules
 
@@ -43,7 +46,7 @@ A worker reports its blocker to the orchestrator; it does not call the advisor d
 
 The orchestrator and workers need Git, SSH, the project toolchain, and the authenticated CLI for their assigned role. Use ordinary worker accounts and dedicated SSH keys. A shared GPU, macOS desktop, VM, service, or device is an explicitly assigned resource. The orchestrator assigns ownership for each use.
 
-This repository contains documentation, diagrams, an [advisor wrapper](examples/advisor/), and an [SSH worker runner](examples/claude-worker/). Adapt the examples to your environment and invoke them when assigning work. The core Codex workflow works with a Codex account alone. Start with one worker and a small real task, then add parallel sessions when their ownership and dependencies are clear.
+This repository contains documentation, diagrams, an [advisor wrapper](examples/advisor/), an [SSH worker runner](examples/claude-worker/), and a [limited orchestration launcher](examples/fable-orchestrator/). Adapt the examples to your environment and invoke them when assigning work. The core Codex workflow works with a Codex account alone. Start with one worker and a small real task, then add parallel sessions when their ownership and dependencies are clear.
 
 The command examples follow [official OpenAI documentation for non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode) and local CLI help checked on 2026-10-02. Check your installed version and available model identifiers before dispatch.
 
@@ -53,6 +56,7 @@ The command examples follow [official OpenAI documentation for non-interactive m
 | --- | --- | --- | --- |
 | Orchestrator | Interface contract, review, integration, release | Default branch and release decisions | Integration environment |
 | Optional advisor | Requested plan critique or diagnosis after worker and orchestrator are stuck | No file ownership, dispatch, or integration | Evidence supplied by the orchestrator; separate model account |
+| Optional Fable lead | Brief one approved Opus worker and review its result | The task scope, worker choice, and integration remain with Codex | Verified Fable and Opus sessions |
 | Worker 1 | API implementation and unit tests | API module and its tests | Agreed interface contract |
 | Worker 2 | UI implementation and component tests | UI module and its tests | Same contract; mock until API is ready |
 | Worker 3 | Independent tool or adapter | Adapter module and its tests | Shared device access only through an assigned gate |
