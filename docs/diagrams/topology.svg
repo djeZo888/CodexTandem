@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="700" viewBox="0 0 1280 700" role="img" aria-labelledby="title desc">
 <title id="title">CodexTandem worker and Fable workflows</title>
-<desc id="desc">Codex owns scope, dispatch, integration, and publication. On request, Fable can advise or lead a bounded Opus assignment. Codex launches each worker over SSH and reviews original results.</desc>
+<desc id="desc">Codex owns scope, review, integration, and publication. Fable can advise or lead one scoped Opus assignment. Codex normally dispatches the worker over SSH. On explicit request, Fable can launch the assignment directly through the private task bridge.</desc>
 <defs>
   <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse"><path d="M1 1L9 5 1 9" fill="none" stroke="#64789b" stroke-width="1.5" stroke-linejoin="round"/></marker>
   <marker id="fable-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse"><path d="M1 1L9 5 1 9" fill="none" stroke="#9e6718" stroke-width="1.5" stroke-linejoin="round"/></marker>
@@ -22,7 +22,7 @@
 </defs>
 <rect width="1280" height="700" rx="20" fill="#f8faff"/>
 <text class="title" x="42" y="52">CodexTandem</text>
-<text class="body" x="42" y="80">Codex coordinates workers. Fable can advise or lead one scoped Opus assignment.</text>
+<text class="body" x="42" y="80">Fable can advise Codex or lead one approved Opus assignment.</text>
 
 <path class="link" d="M420 168H295" marker-end="url(#arrow)"/>
 <path class="link" d="M860 168H985" marker-end="url(#arrow)"/>
@@ -31,6 +31,8 @@
 <path class="link" d="M640 222V320" marker-end="url(#arrow)"/>
 <path class="link" d="M640 446V493H400V535" marker-end="url(#arrow)"/>
 <path class="link" d="M640 446V493H880V535" marker-end="url(#arrow)"/>
+<path class="optional" d="M1110 446V467" marker-start="url(#fable-arrow)" marker-end="url(#fable-arrow)"/>
+<path class="optional" d="M1110 527V586H1075" marker-start="url(#fable-arrow)" marker-end="url(#fable-arrow)"/>
 
 <rect class="card resource" x="40" y="116" width="255" height="106" rx="14"/>
 <text class="heading" x="62" y="155">GitHub</text>
@@ -54,14 +56,18 @@
 <text class="body" x="62" y="412">On request or a shared blocker</text>
 
 <rect class="card codex" x="470" y="320" width="340" height="126" rx="14"/>
-<text class="heading" x="492" y="355">Codex dispatch over SSH</text>
+<text class="heading" x="492" y="355">Codex dispatches over SSH</text>
 <text class="body" x="492" y="384">Pinned worker, checkout, and tools</text>
 <text class="body" x="492" y="412">Receives changes, logs, and exits</text>
 
 <rect class="card fable" x="880" y="320" width="360" height="126" rx="14"/>
 <text class="heading" x="902" y="355">Fable 5.2 as limited lead</text>
-<text class="body" x="902" y="384">Explicit request to lead one task</text>
-<text class="body" x="902" y="412">Briefs Opus and reviews its result</text>
+<text class="body" x="902" y="384">Briefs Opus and reviews its result</text>
+<text class="body" x="902" y="412">Direct launch on explicit request</text>
+
+<rect class="card fable" x="980" y="467" width="260" height="60" rx="12"/>
+<text class="label fable-label" x="1000" y="492">Private task bridge</text>
+<text class="body" x="1000" y="513">One scoped SSH dispatch</text>
 
 <rect class="card worker" x="205" y="535" width="390" height="112" rx="14"/>
 <text class="heading" x="227" y="574">Codex workers</text>

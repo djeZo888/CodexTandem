@@ -25,7 +25,7 @@ import shlex
 import sys
 
 args = sys.argv[1:]
-prompt = sys.stdin.read()
+tool = Path(sys.argv[0]).name
 mode = os.environ.get("TEST_MODE", "success")
 
 def option(name):
@@ -35,7 +35,57 @@ def log(*data):
     with Path(os.environ["CALL_LOG"]).open("a") as stream:
         stream.write(json.dumps(data) + "\n")
 
-if Path(sys.argv[0]).name == "consult":
+if tool == "claude" and args == ["auth", "status"]:
+    log("auth")
+    print(json.dumps({"loggedIn": mode != "not_signed_in", "authMethod": "claude.ai"}))
+    sys.exit(0)
+
+prompt = sys.stdin.read()
+if tool == "claude":
+    directory = Path.cwd().parent
+    log("direct", option("--effort"), prompt)
+    assert args[0] == "-p" and option("--model") == "claude-fable-5-2"
+    assert option("--tools") == ""
+    assert option("--allowedTools") == "mcp__tandem__delegate_opus"
+    assert option("--permission-mode") == "dontAsk"
+    assert option("--permission-prompts") == "none"
+    assert "--restricted" in args and "--strict-mcp-config" in args
+    assert "--no-chrome" in args and "--no-session-persistence" in args
+    assert option("--output-format") == "stream-json"
+    settings = json.loads(option("--settings"))
+    assert settings["disableAllHooks"] is True and settings["switchModelsOnFlag"] is False
+    assert os.environ["ENABLE_CLAUDEAI_MCP_SERVERS"] == "false"
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in os.environ and "ANTHROPIC_API_KEY" not in os.environ
+
+    mcp = json.loads(option("--mcp-config"))
+    assert set(mcp) == {"mcpServers"} and set(mcp["mcpServers"]) == {"tandem"}
+    server = mcp["mcpServers"]["tandem"]
+    assert set(server) == {"type", "command", "args"}
+    assert server["type"] == "stdio" and Path(server["command"]).is_absolute()
+    script, workdir = server["args"]
+    assert Path(script).is_file() and Path(script).name == "opus-dispatch-mcp.py"
+    assert Path(workdir) == directory
+    scope = json.loads((directory / "dispatch-config.json").read_text())
+    assert scope == {
+        "worker": "fixture-worker", "checkout": "/Users/worker/owner's fixture",
+        "base": "a" * 40, "run_dir": "/Users/worker/runner logs/new",
+        "effort": "high" if mode == "direct_overrides" else "xhigh",
+        "timeout": 1800, "desktop_session": True,
+        "allow_command": ["/usr/bin/python3 -m unittest"],
+    }
+
+    if mode != "stop":
+        (directory / "opus-dispatch.started").touch()
+        if mode != "missing_outcome":
+            outcome = {"status": "failed" if mode == "failed_outcome" else "verified"}
+            (directory / "opus-dispatch.json").write_text(json.dumps(outcome))
+    model = "claude-opus-5-5" if mode == "other_model" else "claude-fable-5-2"
+    print(json.dumps({"type": "system", "subtype": "init"}))
+    print(json.dumps({"type": "result", "is_error": False, "modelUsage": {model: {}},
+                      "result": "Fixture Fable response."}))
+    sys.exit(0)
+
+if tool == "consult":
     stage = option("--topic")
     log(stage, option("--effort"), prompt)
     assert option("--strict-model") == "1"
@@ -93,9 +143,13 @@ class OrchestrationTest(unittest.TestCase):
         consult.write_text(FAKE_TOOL, encoding="utf-8")
         consult.chmod(0o700)
         (root / "ssh").symlink_to(consult.name)
+        claude = root / "claude"
+        claude.symlink_to(consult.name)
         self.env = dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"],
-                        FABLE_ORCHESTRATOR_CONSULT_BIN=str(consult), CALL_LOG=str(self.calls),
-                        CONSULT_SAFE_MODE="0", CLAUDE_CODE_OAUTH_TOKEN="unused-test-fixture")
+                        FABLE_ORCHESTRATOR_CONSULT_BIN=str(consult),
+                        FABLE_ORCHESTRATOR_CLAUDE_BIN=str(claude), CALL_LOG=str(self.calls),
+                        CONSULT_SAFE_MODE="0", CLAUDE_CODE_OAUTH_TOKEN="unused-test-fixture",
+                        ANTHROPIC_API_KEY="unused-test-fixture")
 
     def orchestrate(self, *options, mode="success"):
         command = [
@@ -158,6 +212,50 @@ class OrchestrationTest(unittest.TestCase):
         self.assertEqual([entry[0] for entry in self.logged_calls()], ["orchestration-plan", "opus"])
         self.assertEqual((self.evidence / "opus.exit").read_text(), "255\n")
         self.assertIn("fixture remote failure", (self.evidence / "opus.stderr").read_text())
+
+    def test_direct_fable_can_stop_without_dispatch(self):
+        result = self.orchestrate("--direct", mode="stop")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {
+            "mode": "direct", "status": "stopped", "evidence_dir": str(self.evidence.resolve()),
+            "reason": "Fixture Fable response.",
+        })
+        self.assertEqual(self.logged_calls(), [["auth"], ["direct", "xhigh", TASK]])
+        self.assertFalse((self.evidence / "opus-dispatch.started").exists())
+        self.assertFalse((self.evidence / "review.md").exists())
+
+    def test_direct_reviews_verified_worker_outcome(self):
+        result = self.orchestrate("--direct", "--effort", "high", "--fable-effort", "medium",
+                                  mode="direct_overrides")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "reviewed")
+        self.assertEqual(self.logged_calls(), [["auth"], ["direct", "medium", TASK]])
+        self.assertEqual((self.evidence / "review.md").read_text(), "Fixture Fable response.\n")
+
+    def test_direct_rejects_worker_outcome_without_verification(self):
+        for mode, error in (("missing_outcome", "without a verified outcome"),
+                            ("failed_outcome", "did not verify")):
+            with self.subTest(mode=mode):
+                self.evidence = self.evidence.parent / mode
+                result = self.orchestrate("--direct", mode=mode)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+                self.assertTrue((self.evidence / "opus-dispatch.started").is_file())
+                self.assertFalse((self.evidence / "review.md").exists())
+
+    def test_direct_rejects_response_from_another_model(self):
+        result = self.orchestrate("--direct", mode="other_model")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("did not verify a successful Fable 5.2 response", result.stderr)
+        self.assertTrue((self.evidence / "opus-dispatch.json").is_file())
+        self.assertFalse((self.evidence / "review.md").exists())
+
+    def test_direct_requires_native_claude_login(self):
+        result = self.orchestrate("--direct", mode="not_signed_in")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("sign in to the native Claude CLI", result.stderr)
+        self.assertEqual(self.logged_calls(), [["auth"]])
+        self.assertFalse((self.evidence / "dispatch-config.json").exists())
 
 
 if __name__ == "__main__":
